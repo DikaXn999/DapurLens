@@ -72,7 +72,9 @@ def _user_from_token(token: str, db: Session) -> User:
         raise credentials_error
 
     user = db.query(User).filter(User.id == int(user_id)).first()
-    if user is None:
+
+    # Akun yang ditangguhkan tidak boleh menggunakan token lama.
+    if user is None or not user.is_active:
         raise credentials_error
 
     return user
@@ -82,6 +84,24 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     """Untuk endpoint yang WAJIB login."""
     return _user_from_token(token, db)
 
+
+def require_role(*allowed_roles: str):
+    """
+    Dependency untuk membatasi akses berdasarkan role pengguna.
+    Contoh: Depends(require_role("KREATOR", "ADMIN"))
+    """
+    def role_checker(
+        current_user: User = Depends(get_current_user),
+    ) -> User:
+        if current_user.role not in allowed_roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Anda tidak memiliki izin untuk mengakses fitur ini",
+            )
+
+        return current_user
+
+    return role_checker
 
 def get_optional_user(
     token: Optional[str] = Depends(oauth2_scheme_optional), db: Session = Depends(get_db)
