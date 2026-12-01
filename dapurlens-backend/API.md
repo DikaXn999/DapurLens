@@ -1,3 +1,4 @@
+
 # DapurLens API Documentation
 
 ## Authentication
@@ -33,12 +34,20 @@ Authenticate an existing user.
 }
 ```
 
-**Response:** Returns an access token and user information when authentication succeeds.
-
-Accounts with `is_active: false` are not allowed to log in.
-
-**Error responses:**
-- `401 Unauthorized`: Invalid credentials or suspended account.
+**Response:**
+```json
+{
+  "access_token": "<jwt-token>",
+  "token_type": "bearer",
+  "user": {
+    "id": 1,
+    "email": "user@example.com",
+    "name": "Example User",
+    "role": "PENGGUNA",
+    "is_active": true
+  }
+}
+```
 
 ### GET /api/auth/me
 
