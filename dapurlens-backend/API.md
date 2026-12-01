@@ -66,6 +66,42 @@ Get the currently authenticated user's information.
 }
 ```
 
+A token belonging to a suspended account is rejected with `401 Unauthorized`, even if the token has not expired.
+
+## User Roles and Permissions
+
+DapurLens uses three user roles:
+
+| Role | Permissions |
+|---|---|
+| `PENGGUNA` | Access user features and food recognition |
+| `KREATOR` | Create, update, and delete food data |
+| `ADMIN` | Create, update, and delete food data |
+
+### Food Management Endpoints
+
+The following endpoints require authentication and the `KREATOR` or `ADMIN` role:
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/foods` | Create food data |
+| `PATCH` | `/api/foods/{slug}` | Update food data |
+| `DELETE` | `/api/foods/{slug}` | Delete food data |
+
+Users with the `PENGGUNA` role cannot access these management operations.
+
+**Authorization error responses:**
+- `401 Unauthorized`: Missing, invalid, expired, or suspended-account token.
+- `403 Forbidden`: Authenticated user does not have the required role.
+
+### Bearer Token
+
+Send the access token in the HTTP request header:
+
+```http
+Authorization: Bearer <jwt-token>
+```
+
 ## User Fields
 
 | Field | Type | Description |
