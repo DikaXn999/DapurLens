@@ -6,7 +6,6 @@ from pydantic import BaseModel, ConfigDict, Field
 FoodTag = Literal ["viral", "daerah", "western"]
 
 class FoodCreate(BaseModel):
-    slug: str = Field(..., description="Unique identifier for the food item")
     name: str = Field(..., description="Name of the food item")
     region: str = Field(..., description="Region where the food is popular")
     tags: list[FoodTag] = Field(..., description="Tags associated with the food item")
