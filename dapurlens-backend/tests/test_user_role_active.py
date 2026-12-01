@@ -78,7 +78,7 @@ def test_login_endpoint_returns_role_and_active(monkeypatch):
     from fastapi.testclient import TestClient
     from app.main import app
     from app.database import get_db
-    import app.main as main_module
+    import app.modules.users.service as users_service
 
     fake_user = User(
         id=1,
@@ -100,8 +100,8 @@ def test_login_endpoint_returns_role_and_active(monkeypatch):
         def query(self, *args):
             return FakeQuery()
 
-    monkeypatch.setattr(main_module, "verify_password", lambda *args: True)
-    monkeypatch.setattr(main_module, "create_access_token", lambda **kwargs: "test-token")
+    monkeypatch.setattr(users_service, "verify_password", lambda *args: True)
+    monkeypatch.setattr(users_service, "create_access_token", lambda **kwargs: "test-token")
 
     app.dependency_overrides[get_db] = lambda: FakeDB()
     try:
