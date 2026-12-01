@@ -1,10 +1,24 @@
-from typing import Optional
+﻿from typing import Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Response, UploadFile, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
-from .auth import create_access_token, get_current_user, hash_password, verify_password
+from .auth import (
+    create_access_token,
+    get_current_user,
+    get_optional_user,
+    hash_password,
+    verify_password,
+    require_role,
+)
+from .guest_quota import (
+    GUEST_SCAN_LIMIT,
+    get_guest_remaining,
+    refund_guest_scan,
+    reserve_guest_scan,
+    validate_guest_id,
+)
 from .models import Food, User
 from .schemas import FoodCreate, FoodOut, FoodUpdate, RecognitionOut, TokenOut, UserCreate, UserLogin, UserOut
 
@@ -72,7 +86,7 @@ def create_food(payload: FoodCreate, db: Session = Depends(get_db),
     # FastAPI otomatis memvalidasi body request sesuai schema FoodCreate
     # SEBELUM function ini dijalankan. Kalau "name" kosong misalnya,
     # client akan dapat error 422 duluan tanpa kode kita perlu cek manual.
-     _: User = Depends(get_current_user),
+     _: User = Depends(require_role("KREATOR", "ADMIN")),
 ):
 
     base_slug = slugify(payload.name)
@@ -106,7 +120,12 @@ def create_food(payload: FoodCreate, db: Session = Depends(get_db),
 
 
 @app.patch("/api/foods/{slug}", response_model=FoodOut)
-def update_food(slug: str, payload: FoodUpdate, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+def update_food(
+    slug: str,
+    payload: FoodUpdate,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_role("KREATOR", "ADMIN")),
+):
     food = db.query(Food).filter(Food.slug == slug).first()
     if not food:
         raise HTTPException(status_code=404, detail="Makanan tidak ditemukan")
@@ -117,7 +136,7 @@ def update_food(slug: str, payload: FoodUpdate, db: Session = Depends(get_db), _
     updates = payload.model_dump(exclude_unset=True)
 
     # Mapping nama field camelCase (dari client) ke nama kolom snake_case
-    # (di database) — sama seperti _to_food_out tapi arah sebaliknya.
+    # (di database) â€” sama seperti _to_food_out tapi arah sebaliknya.
     field_map = {"gradientFrom": "gradient_from", "gradientTo": "gradient_to"}
 
     for field, value in updates.items():
@@ -130,7 +149,11 @@ def update_food(slug: str, payload: FoodUpdate, db: Session = Depends(get_db), _
 
 
 @app.delete("/api/foods/{slug}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_food(slug: str, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+def delete_food(
+    slug: str,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_role("KREATOR", "ADMIN")),
+):
     food = db.query(Food).filter(Food.slug == slug).first()
     if not food:
         raise HTTPException(status_code=404, detail="Makanan tidak ditemukan")
@@ -138,7 +161,7 @@ def delete_food(slug: str, db: Session = Depends(get_db), _: User = Depends(get_
     db.delete(food)
     db.commit()
     # 204 No Content artinya "berhasil, tapi sengaja tidak ada body
-    # dikembalikan" — konvensi umum untuk response DELETE.
+    # dikembalikan" â€” konvensi umum untuk response DELETE.
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 @app.post("/api/auth/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
@@ -166,7 +189,7 @@ def login(payload: UserLogin, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == payload.email).first()
 
     # Sengaja pakai PESAN ERROR YANG SAMA baik email tidak ditemukan maupun
-    # password salah — kalau pesannya beda ("email tidak ada" vs "password
+    # password salah â€” kalau pesannya beda ("email tidak ada" vs "password
     # salah"), orang jahat bisa memanfaatkannya untuk menebak email mana
     # yang terdaftar di sistem kita (disebut "user enumeration attack").
     invalid_credentials = HTTPException(
@@ -176,48 +199,15 @@ def login(payload: UserLogin, db: Session = Depends(get_db)):
     if not user or not verify_password(payload.password, user.hashed_password):
         raise invalid_credentials
 
-    token = create_access_token(user_id=user.id)
-    return TokenOut(access_token=token, user=UserOut.model_validate(user))
-
-
-@app.post("/api/auth/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
-def register(payload: UserCreate, db: Session = Depends(get_db)):
-    existing = db.query(User).filter(User.email == payload.email).first()
-    if existing:
-        # 409 Conflict = "request valid, tapi bentrok dengan data yang sudah ada"
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email sudah terdaftar")
-
-    user = User(
-        email=payload.email,
-        name=payload.name,
-        hashed_password=hash_password(payload.password),
-    )
-    db.add(user)
-    db.commit()
-    db.refresh(user)
+    # Tolak akun yang sudah ditangguhkan.
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Akun ditangguhkan. Silakan hubungi administrator.",
+        )
 
     token = create_access_token(user_id=user.id)
     return TokenOut(access_token=token, user=UserOut.model_validate(user))
-
-
-@app.post("/api/auth/login", response_model=TokenOut)
-def login(payload: UserLogin, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == payload.email).first()
-
-    # Sengaja pakai PESAN ERROR YANG SAMA baik email tidak ditemukan maupun
-    # password salah — kalau pesannya beda ("email tidak ada" vs "password
-    # salah"), orang jahat bisa memanfaatkannya untuk menebak email mana
-    # yang terdaftar di sistem kita (disebut "user enumeration attack").
-    invalid_credentials = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED, detail="Email atau password salah"
-    )
-
-    if not user or not verify_password(payload.password, user.hashed_password):
-        raise invalid_credentials
-
-    token = create_access_token(user_id=user.id)
-    return TokenOut(access_token=token, user=UserOut.model_validate(user))
-
 
 @app.get("/api/auth/me", response_model=UserOut)
 def get_me(current_user: User = Depends(get_current_user)):
@@ -227,10 +217,38 @@ def get_me(current_user: User = Depends(get_current_user)):
     return current_user
 
 @app.post("/api/vision/recognize", response_model=RecognitionOut)
-async def recognize(image: UploadFile, db: Session = Depends(get_db)):
-    # Tolak file yang bukan gambar SEBELUM memanggil API berbayar.
+async def recognize(
+    image: UploadFile,
+    db: Session = Depends(get_db),
+    # None = guest. User login = tanpa batas; guest dibatasi (FR-13).
+    user: Optional[User] = Depends(get_optional_user),
+    x_guest_id: Optional[str] = Header(None),
+):
+    # Tolak file yang bukan gambar SEBELUM memakai jatah guest, supaya
+    # salah pilih file tidak membuat jatah "hangus".
     if not image.content_type or not image.content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="File harus berupa gambar")
+
+    guest_id: Optional[str] = None
+    guest_remaining: Optional[int] = None
+    if user is None:
+        guest_id = validate_guest_id(x_guest_id)
+        # Jatah dipesan di muka. Kalau habis, langsung 429 tanpa menyentuh AI.
+        guest_remaining = reserve_guest_scan(db, guest_id)
+
+    try:
+        result = await _run_recognition(image, db)
+    except HTTPException:
+        # Gagal di sisi kami (AI error, data resep kosong): jatah dikembalikan.
+        if guest_id:
+            refund_guest_scan(db, guest_id)
+        raise
+
+    result.guestRemaining = guest_remaining
+    return result
+
+
+async def _run_recognition(image: UploadFile, db: Session) -> RecognitionOut:
 
     image_bytes = await image.read()
 
@@ -279,3 +297,7 @@ async def recognize(image: UploadFile, db: Session = Depends(get_db)):
 @app.get("/api/health")
 def health_check():
     return {"status": "ok"}
+@app.get("/api/guest/scan-quota")
+def guest_scan_quota(x_guest_id: Optional[str] = Header(None), db: Session = Depends(get_db)):
+    guest_id = validate_guest_id(x_guest_id)
+    return {"limit": GUEST_SCAN_LIMIT, "remaining": get_guest_remaining(db, guest_id)}
