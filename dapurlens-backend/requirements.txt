@@ -1,4 +1,4 @@
-fastapi
+﻿fastapi
 uvicorn[standard]
 sqlalchemy
 psycopg2-binary
@@ -6,4 +6,5 @@ bcrypt<4.1
 pyjwt
 google-genai
 python-multipart
-python-dotenvopenpyxl
+python-dotenv
+openpyxl
