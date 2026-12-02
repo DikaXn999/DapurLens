@@ -1,13 +1,28 @@
-
 # DapurLens API Documentation
+
+Dokumentasi endpoint backend DapurLens.
+
+## Architecture
+
+Backend menggunakan modular architecture dengan pembagian:
+
+| Module | Responsibility |
+|---|---|
+| `users` | Registration, login, dan informasi pengguna |
+| `recipes` | Pengelolaan data makanan |
+| `media` | Validasi metadata dan pembacaan file gambar |
+| `vision` | Pengenalan makanan menggunakan gambar |
+| `gateway` | CORS, error handling, authentication, dan authorization |
+
+Gateway menyediakan dependency autentikasi dan otorisasi yang digunakan oleh router setiap modul.
 
 ## Authentication
 
-All authentication endpoints use the `/api/auth` prefix.
+Semua endpoint autentikasi menggunakan prefix `/api/auth`.
 
 ### POST /api/auth/register
 
-Register a new user.
+Mendaftarkan pengguna baru.
 
 **Request body:**
 ```json
@@ -18,13 +33,15 @@ Register a new user.
 }
 ```
 
-**Response:** Returns an access token and user information.
+**Response:** `201 Created`
 
-New users receive the default role `PENGGUNA` and are active (`is_active: true`).
+Mengembalikan access token dan informasi pengguna.
+
+Pengguna baru mendapatkan role `PENGGUNA` dan status aktif (`is_active: true`).
 
 ### POST /api/auth/login
 
-Authenticate an existing user.
+Melakukan autentikasi pengguna.
 
 **Request body:**
 ```json
@@ -34,7 +51,8 @@ Authenticate an existing user.
 }
 ```
 
-**Response:**
+**Response:** `200 OK`
+
 ```json
 {
   "access_token": "<jwt-token>",
@@ -49,13 +67,16 @@ Authenticate an existing user.
 }
 ```
 
+Akun yang ditangguhkan ditolak dengan HTTP `401 Unauthorized`.
+
 ### GET /api/auth/me
 
-Get the currently authenticated user's information.
+Mengambil informasi pengguna yang sedang login.
 
 **Authentication:** Bearer token required.
 
-**Response:**
+**Response:** `200 OK`
+
 ```json
 {
   "id": 1,
@@ -66,18 +87,36 @@ Get the currently authenticated user's information.
 }
 ```
 
-A token belonging to a suspended account is rejected with `401 Unauthorized`, even if the token has not expired.
+Token milik akun yang tidak aktif ditolak dengan HTTP `401 Unauthorized`.
+
+### Bearer Token
+
+Kirim access token melalui HTTP header:
+
+```http
+Authorization: Bearer <jwt-token>
+```
 
 ## User Roles and Permissions
 
-DapurLens uses three user roles:
+DapurLens menggunakan tiga role pengguna:
 
 | Role | Permissions |
 |---|---|
-| `PENGGUNA` | Access user features and food recognition |
-| `KREATOR` | Create, update, and delete food data |
-| `ADMIN` | Create, update, and delete food data |
+| `PENGGUNA` | Mengakses fitur pengguna dan pengenalan makanan |
+| `KREATOR` | Membuat, memperbarui, dan menghapus data makanan |
+| `ADMIN` | Membuat, memperbarui, dan menghapus data makanan |
 
+Operasi pengelolaan makanan memerlukan autentikasi dan role `KREATOR` atau `ADMIN`.
+
+- `401 Unauthorized`: Token tidak tersedia, tidak valid, kedaluwarsa, atau akun ditangguhkan.
+- `403 Forbidden`: Pengguna tidak memiliki role yang diperlukan.
+
+## Recipes / Food Endpoints
+
+### GET /api/foods
+
+Mengambil daftar makanan.
 
 ### Food Endpoints
 
@@ -162,8 +201,16 @@ Delete an existing recipe using its slug.
 
 ### Authorization
 
-| Method | Endpoint | Description |
+**Query parameters:**
+
+| Parameter | Type | Description |
 |---|---|---|
+| `tag` | string, optional | Filter berdasarkan tag. Nilai `all` tidak menerapkan filter |
+| `q` | string, optional | Pencarian berdasarkan nama makanan atau daerah |
+
+**Response:** `200 OK`
+
+Mengembalikan array objek makanan.
 | `GET` | `/api/foods` | List recipes |
 | `GET` | `/api/foods/{slug}` | Get recipe by slug |
 | `POST` | `/api/foods` | Create recipe |
@@ -178,13 +225,203 @@ Only `KREATOR` and `ADMIN` can create, update, and delete recipes.
 - `404 Not Found`: Recipe with the specified slug does not exist.
 
 
-### Bearer Token
+### GET /api/foods/{slug}
 
-Send the access token in the HTTP request header:
+Mengambil detail makanan berdasarkan slug.
+
+**Response:** `200 OK`
+
+Mengembalikan objek makanan.
+
+**Error:** `404 Not Found` jika makanan tidak ditemukan.
+
+### POST /api/foods
+
+Membuat data makanan baru.
+
+**Authentication:** Bearer token dengan role `KREATOR` atau `ADMIN`.
+
+**Request body:**
+
+```json
+{
+  "slug": "rendang",
+  "name": "Rendang",
+  "region": "Sumatera Barat",
+  "tags": ["daerah"],
+  "emoji": "🍛",
+  "description": "Masakan khas Sumatera Barat",
+  "gradientFrom": "#7C2D12",
+  "gradientTo": "#EA580C",
+  "ingredients": ["Daging sapi", "Santan"],
+  "steps": ["Siapkan bahan", "Masak hingga matang"]
+}
+```
+
+**Response:** `201 Created`
+
+Mengembalikan objek makanan yang berhasil dibuat.
+
+Slug akan dibuat unik oleh service jika terjadi konflik.
+
+### PATCH /api/foods/{slug}
+
+Memperbarui data makanan berdasarkan slug.
+
+**Authentication:** Bearer token dengan role `KREATOR` atau `ADMIN`.
+
+**Request body:** Field yang ingin diperbarui dapat dikirim secara parsial.
+
+**Response:** `200 OK`
+
+Mengembalikan objek makanan setelah diperbarui.
+
+**Error:** `404 Not Found` jika makanan tidak ditemukan.
+
+### DELETE /api/foods/{slug}
+
+Menghapus data makanan berdasarkan slug.
+
+**Authentication:** Bearer token dengan role `KREATOR` atau `ADMIN`.
+
+**Response:** `204 No Content`
+
+**Error:** `404 Not Found` jika makanan tidak ditemukan.
+
+### Food Object
+
+| Field | Type |
+|---|---|
+| `slug` | string |
+| `name` | string |
+| `region` | string |
+| `tags` | array of string |
+| `emoji` | string |
+| `description` | string |
+| `gradientFrom` | string |
+| `gradientTo` | string |
+| `ingredients` | array of string |
+| `steps` | array of string |
+
+Tag yang didukung: `viral`, `daerah`, dan `western`.
+
+## Vision / Food Recognition
+
+### POST /api/vision/recognize
+
+Mengenali makanan berdasarkan gambar yang diunggah.
+
+**Content-Type:** `multipart/form-data`
+
+**Request field:**
+
+| Field | Type | Description |
+|---|---|---|
+| `image` | file | Gambar makanan yang akan dikenali |
+
+Endpoint dapat digunakan oleh pengguna yang login maupun guest.
+
+**Guest authentication:**
+
+Guest harus mengirim header `X-Guest-Id` yang valid. Guest scan quota akan diperiksa sebelum proses recognition.
+
+Pengguna yang sudah login tidak menggunakan kuota guest.
+
+**Response:** `200 OK`
+
+Contoh hasil pengenalan:
+
+```json
+{
+  "matched": true,
+  "food": {
+    "slug": "rendang",
+    "name": "Rendang",
+    "region": "Sumatera Barat",
+    "tags": ["daerah"],
+    "emoji": "🍛",
+    "description": "Masakan khas Sumatera Barat",
+    "gradientFrom": "#7C2D12",
+    "gradientTo": "#EA580C",
+    "ingredients": ["Daging sapi", "Santan"],
+    "steps": ["Siapkan bahan", "Masak hingga matang"]
+  },
+  "confidence": 0.95,
+  "candidates": [],
+  "message": "",
+  "guestRemaining": 4
+}
+```
+
+Nilai `guestRemaining` dapat bernilai `null` untuk pengguna yang login.
+
+Jika makanan tidak berhasil dikenali, `matched` bernilai `false` dan `candidates` dapat berisi alternatif hasil pengenalan.
+
+**Possible errors:**
+
+- `400 Bad Request`: File bukan gambar.
+- `401 Unauthorized`: Token yang dikirim tidak valid.
+- `503 Service Unavailable`: Belum ada data resep untuk dicocokkan.
+- `502 Bad Gateway`: Gagal memproses gambar melalui layanan recognition.
+
+Jika proses recognition gagal setelah kuota guest direservasi, kuota akan dikembalikan.
+
+## Guest Scan Quota
+
+### GET /api/guest/scan-quota
+
+Mengambil informasi sisa kuota scan untuk guest.
+
+**Header:**
 
 ```http
-Authorization: Bearer <jwt-token>
+X-Guest-Id: <guest-id>
 ```
+
+**Response:** `200 OK`
+
+```json
+{
+  "limit": 5,
+  "remaining": 4
+}
+```
+
+Nilai limit mengikuti konfigurasi `GUEST_SCAN_LIMIT`.
+
+## Health Check
+
+### GET /api/health
+
+Memeriksa status backend.
+
+**Response:** `200 OK`
+
+```json
+{
+  "status": "ok"
+}
+```
+
+## Gateway and Error Handling
+
+Gateway menangani:
+
+- CORS configuration.
+- HTTP exception responses.
+- Request validation errors.
+- JWT token authentication.
+- Role-based authorization.
+
+Format error response:
+
+```json
+{
+  "detail": "Error description"
+}
+```
+
+Request validation errors menggunakan HTTP `422 Unprocessable Entity` dengan detail kesalahan validasi.
 
 ## User Fields
 
@@ -193,11 +430,12 @@ Authorization: Bearer <jwt-token>
 | `id` | integer | Unique user ID |
 | `email` | string | User email |
 | `name` | string | User display name |
-| `role` | string | User role: `PENGGUNA`, `KREATOR`, or `ADMIN` |
-| `is_active` | boolean | Indicates whether the account is active |
+| `role` | string | User role |
+| `is_active` | boolean | Account active status |
 
-**Default values:**
+Default values:
+
 - `role`: `PENGGUNA`
 - `is_active`: `true`
 
-Passwords and hashed passwords are never included in user response objects.
+Password dan hashed password tidak pernah disertakan dalam response pengguna.

@@ -1,0 +1,52 @@
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
+from sqlalchemy.orm import Session
+
+from ...database import get_db
+from ...gateway.dependencies import get_optional_user
+from ...guest_quota import (
+    reserve_guest_scan,
+    refund_guest_scan,
+    validate_guest_id,
+)
+from ...models import User
+from ..media.service import validate_image_upload, read_image_upload
+from . import service
+from .schemas import RecognitionOut
+
+
+router = APIRouter(prefix="/api/vision", tags=["Vision"])
+
+
+@router.post("/recognize", response_model=RecognitionOut)
+async def recognize(
+    image: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    user: Optional[User] = Depends(get_optional_user),
+    x_guest_id: Optional[str] = Header(None),
+):
+    metadata = validate_image_upload(image)
+
+    guest_id: Optional[str] = None
+    guest_remaining: Optional[int] = None
+
+    if user is None:
+        guest_id = validate_guest_id(x_guest_id)
+        guest_remaining = reserve_guest_scan(db, guest_id)
+
+    try:
+        image_bytes = await read_image_upload(image)
+
+        result = await service.run_recognition(
+            image_bytes,
+            metadata.content_type,
+            db,
+        )
+    except HTTPException:
+        if guest_id:
+            refund_guest_scan(db, guest_id)
+        raise
+
+    result.guestRemaining = guest_remaining
+    return result

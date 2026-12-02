@@ -6,7 +6,7 @@ from app.models import User
 from app.auth import require_role, _user_from_token, get_current_user
 from app.database import get_db
 from app.main import app
-import app.main as main_module
+import app.modules.users.service as users_service
 import app.auth as auth_module
 
 
@@ -45,9 +45,9 @@ def test_login_rejects_suspended_account(monkeypatch):
     """Akun tidak aktif harus ditolak saat login."""
     fake_user = create_fake_user(is_active=False)
 
-    monkeypatch.setattr(main_module, "verify_password", lambda *args: True)
+    monkeypatch.setattr(users_service, "verify_password", lambda *args: True)
     monkeypatch.setattr(
-        main_module,
+        users_service,
         "create_access_token",
         lambda **kwargs: "test-token",
     )

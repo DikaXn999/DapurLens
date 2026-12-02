@@ -4,36 +4,41 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 
 ## [Unreleased]
 
-### Security
-- Mendokumentasikan penggunaan environment variable untuk DATABASE_URL dan SECRET_KEY.
-- Mendokumentasikan perilaku aplikasi ketika konfigurasi wajib belum tersedia.
-- Mendokumentasikan penggunaan .env dan .env.example serta pengecualian file .env dari Git.
-
-### Testing
-- Menambahkan unit test untuk memverifikasi penanganan konfigurasi environment yang hilang.
-- Menambahkan pytest sebagai dependensi pengembangan.
-
-### Documentation
-- Menambahkan panduan instalasi, konfigurasi environment, menjalankan API, dan pengujian.
-# Changelog
-
-All notable changes to DapurLens are documented in this file.
-
-## [Unreleased]
-
 ### Added
-- Added `role` column to the users table with default value `PENGGUNA`.
-- Added SQL migration `001_add_user_role_and_active.sql`.
-- Included `role` and `is_active` in the `UserOut` response schema.
-- Added user role and account status to login and current-user API responses.
-- Added backend API authentication documentation.
-- Enforced database default and NOT NULL constraint on the existing `is_active` column.
-- Added unit and API tests for user role, account status, and authentication responses.
-- Added reusable `require_role()` dependency for role-based authorization.
-- Restricted food creation, update, and deletion to `KREATOR` and `ADMIN` roles.
-- Added tests for role-based access control and suspended-account authentication.
+- Added modular backend architecture with separate users, recipes, media, and vision modules.
+- Added dedicated router, service, and schema files for each backend module.
+- Added centralized Gateway for CORS configuration and error handling.
+- Added centralized JWT authentication and role-based authorization dependencies.
+- Added image upload metadata schema and image validation service.
+- Added API documentation for modular architecture, authentication, recipes, vision, guest quota, and health check.
+- Added pytest as a development dependency.
+- Added unit tests for environment configuration, user roles, account status, and authentication.
 
 ### Changed
+- Refactored authentication and authorization logic into the Gateway.
+- Refactored user registration and login into the Users module.
+- Refactored food management operations into the Recipes module.
+- Refactored image recognition into the Vision module.
+- Moved image upload validation and reading into the Media service.
+- Centralized CORS and HTTP validation error handling.
+- Updated existing authentication tests to target the Users service.
 - Login now rejects suspended accounts with HTTP 401.
-- Token authentication now rejects tokens belonging to suspended accounts with HTTP 401.
+- Token authentication rejects tokens belonging to suspended accounts with HTTP 401.
+- Restricted food creation, update, and deletion to `KREATOR` and `ADMIN` roles.
+- Preserved existing API endpoint paths and response contracts.
+
+### Security
+- Documented the use of environment variables for `DATABASE_URL` and `SECRET_KEY`.
+- Documented application behavior when required configuration is missing.
+- Documented `.env` and `.env.example` usage and exclusion of `.env` from Git.
+- Enforced database default and NOT NULL constraint on the existing `is_active` column.
+
+### Testing
+- Added unit tests for missing environment configuration.
+- Added API tests for user roles, account status, and authentication responses.
+- Added tests for role-based access control and suspended-account authentication.
+
+### Documentation
+- Added installation, environment configuration, API execution, and testing guides.
 - Updated API documentation with authentication and role-based access rules.
+- Updated API documentation to describe the modular backend architecture.
