@@ -13,6 +13,7 @@ type AuthContextValue = {
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, name: string, password: string) => Promise<void>;
   logout: () => void;
+  refreshUser: () => Promise<void>;
 };
 
 // createContext butuh nilai default -- kita isi `null`, lalu AuthProvider
@@ -68,9 +69,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }
 
+    async function refreshUser() {
+    if (!token) return;
+    try {
+      setUser(await getMe(token));
+    } catch {
+      // Token tidak berlaku lagi atau akun ditangguhkan -> keluarkan.
+      logout();
+    }
+  }
+
   return (
     <AuthContext.Provider
-      value={{ user, role: user ? user.role : "GUEST", token, loading, login, register, logout }}>
+      value={{ user, role: user ? user.role : "GUEST", token, loading, login, register, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

@@ -11,11 +11,12 @@ export interface Food {
   gradientTo: string;
   ingredients: string[];
   steps: string[];
+  ownerId: number | null;
 }
 
 // Data yang dikirim form saat membuat/mengubah resep. Slug dibuat backend,
 // sedangkan emoji dan warna gradien dikirim dari form.
-export type FoodInput = Omit<Food, "slug">;
+export type FoodInput = Omit<Food, "slug" | "ownerId">;
 
 export interface RecognitionCandidate {
   slug: string;
