@@ -1,0 +1,23 @@
+import Link from "next/link";
+import { Food } from "@/types/food";
+
+// Kartu persegi untuk baris geser di Home (bukan daftar horizontal seperti di Search).
+export default function FoodTile({ food }: { food: Food }) {
+  return (
+    <Link href={`/resep/${food.slug}`} className="group block w-40 shrink-0 snap-start md:w-auto">
+      <div
+        className="relative flex aspect-square items-center justify-center rounded-2xl text-5xl transition group-hover:shadow-md"
+        style={{ background: `linear-gradient(135deg, ${food.gradientFrom}, ${food.gradientTo})` }}
+      >
+        {food.emoji}
+        {food.tags.includes("viral") && (
+          <span className="absolute left-2 top-2 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-brand">
+            Viral
+          </span>
+        )}
+      </div>
+      <h3 className="mt-2 truncate text-sm font-bold text-stone-900">{food.name}</h3>
+      <p className="truncate text-xs text-stone-500">{food.region}</p>
+    </Link>
+  );
+}

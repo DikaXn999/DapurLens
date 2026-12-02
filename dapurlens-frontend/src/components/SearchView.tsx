@@ -7,7 +7,7 @@ import { Food, FoodTag } from "@/types/food";
 import FoodListItem from "./FoodListItem";
 import Icon from "./nav/icons";
 
-type TagFilter = "all" | FoodTag;
+export type TagFilter = "all" | FoodTag;
 type Sort = "default" | "az" | "za";
 
 const RECENT_KEY = "dapurlens_recent_searches";
@@ -38,10 +38,18 @@ function Chip({ active, onClick, children }: { active?: boolean; onClick: () => 
   );
 }
 
-export default function SearchView({ foods, initialQuery }: { foods: Food[]; initialQuery: string }) {
+export default function SearchView({
+  foods,
+  initialQuery,
+  initialTag,
+}: {
+  foods: Food[];
+  initialQuery: string;
+  initialTag: TagFilter;
+}) {
   const router = useRouter();
   const [query, setQuery] = useState(initialQuery);
-  const [tag, setTag] = useState<TagFilter>("all");
+  const [tag, setTag] = useState<TagFilter>(initialTag);
   const [sort, setSort] = useState<Sort>("default");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);
