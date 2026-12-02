@@ -7,14 +7,21 @@ from ..recipes.service import to_food_out
 from .schemas import RecognitionOut
 
 
+MATCH_THRESHOLD = 0.6
+UNCERTAIN_THRESHOLD = 0.3
+MAX_CANDIDATES = 3
+
+
 async def run_recognition(
     image_bytes: bytes,
     content_type: str,
     db: Session,
 ) -> RecognitionOut:
+    foods = db.query(Food).all()
+
     known_foods = [
         {"slug": food.slug, "name": food.name}
-        for food in db.query(Food).all()
+        for food in foods
     ]
 
     if not known_foods:
@@ -36,53 +43,94 @@ async def run_recognition(
             detail="Gagal memproses gambar, coba lagi",
         )
 
+    # Pastikan confidence berada dalam rentang 0–1.
+    try:
+        confidence = float(result.get("confidence", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        confidence = 0.0
+
+    if not 0.0 <= confidence <= 1.0:
+        confidence = 0.0
+
+    # Siapkan lookup resep agar kandidat hanya berasal dari database.
+    foods_by_slug = {food.slug: food for food in foods}
+
     best_slug = result.get("best_match_slug")
-    confidence = result.get("confidence", 0.0)
+    best_food = foods_by_slug.get(best_slug) if best_slug else None
 
-    if not best_slug or confidence < 0.4:
-        candidates = []
-
-        for alt in result.get("alternatives", []):
-            food = (
-                db.query(Food)
-                .filter(Food.slug == alt.get("slug"))
-                .first()
-            )
-
-            if food:
-                candidates.append(
-                    {
-                        "slug": food.slug,
-                        "name": food.name,
-                        "confidence": alt.get("confidence", 0.0),
-                    }
-                )
-
+    # MATCHED: hasil utama memiliki confidence minimal 60%.
+    if best_food and confidence >= MATCH_THRESHOLD:
         return RecognitionOut(
+            status="MATCHED",
+            matched=True,
+            food=to_food_out(best_food),
+            confidence=confidence,
+            message="Makanan berhasil dikenali!",
+        )
+
+    # NOT_RECOGNIZED: confidence di bawah 30% atau tidak ada
+    # resep utama yang valid di database.
+    if confidence < UNCERTAIN_THRESHOLD or not best_food:
+        return RecognitionOut(
+            status="NOT_RECOGNIZED",
             matched=False,
             confidence=confidence,
-            candidates=candidates,
+            candidates=[],
             message=(
-                "Tidak yakin dengan hasilnya. Berikut beberapa kemungkinan:"
-                if candidates
-                else (
-                    "Makanan tidak dikenali. Coba foto dari sudut lain "
-                    "atau pencahayaan lebih baik."
-                )
+                "Makanan belum dapat dikenali. "
+                "Coba foto dari sudut lain atau cari resep secara manual."
             ),
         )
 
-    food = db.query(Food).filter(Food.slug == best_slug).first()
+    # UNCERTAIN: confidence 30% sampai kurang dari 60%.
+    candidates = []
+    seen_slugs = set()
 
-    if not food:
-        return RecognitionOut(
-            matched=False,
-            confidence=0.0,
-            message="Makanan tidak dikenali",
+    # Masukkan prediksi terbaik terlebih dahulu.
+    candidates.append(
+        {
+            "slug": best_food.slug,
+            "name": best_food.name,
+            "confidence": confidence,
+        }
+    )
+    seen_slugs.add(best_food.slug)
+
+    # Tambahkan alternatif valid dari database.
+    for alt in result.get("alternatives", []):
+        if len(candidates) >= MAX_CANDIDATES:
+            break
+
+        if not isinstance(alt, dict):
+            continue
+
+        slug = alt.get("slug")
+        food = foods_by_slug.get(slug) if slug else None
+
+        if not food or food.slug in seen_slugs:
+            continue
+
+        try:
+            alt_confidence = float(alt.get("confidence", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            continue
+
+        if not 0.0 <= alt_confidence <= 1.0:
+            continue
+
+        candidates.append(
+            {
+                "slug": food.slug,
+                "name": food.name,
+                "confidence": alt_confidence,
+            }
         )
+        seen_slugs.add(food.slug)
 
     return RecognitionOut(
-        matched=True,
-        food=to_food_out(food),
+        status="UNCERTAIN",
+        matched=False,
         confidence=confidence,
+        candidates=candidates,
+        message="Kami belum sepenuhnya yakin. Apakah salah satu makanan ini yang kamu maksud?",
     )
