@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
+import AppShell from "@/components/nav/AppShell";
+
+const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta" });
 
 export const metadata: Metadata = {
   title: "DapurLens — Jelajah Resep",
@@ -9,13 +13,13 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="id" className="h-full antialiased">
+    <html lang="id" className={`${jakarta.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans">
-        {/* AuthProvider di sini (paling luar) supaya SEMUA halaman --
-            termasuk halaman server component seperti page.tsx -- bisa
-            berisi komponen client yang mengakses status login lewat
-            useAuth(), karena mereka semua ada "di dalam" provider ini. */}
-        <AuthProvider>{children}</AuthProvider>
+        {/* AuthProvider paling luar supaya navigasi (AppShell) juga bisa
+            membaca status login dan peran lewat useAuth(). */}
+        <AuthProvider>
+          <AppShell>{children}</AppShell>
+        </AuthProvider>
       </body>
     </html>
   );
