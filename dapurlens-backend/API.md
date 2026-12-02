@@ -118,6 +118,89 @@ Operasi pengelolaan makanan memerlukan autentikasi dan role `KREATOR` atau `ADMI
 
 Mengambil daftar makanan.
 
+### Food Endpoints
+
+#### GET /api/foods
+
+Get all food recipes.
+
+**Optional query parameters:**
+- `tag`: Filter recipes by tag.
+- `q`: Search recipes by name or region.
+
+#### GET /api/foods/{slug}
+
+Get a recipe by its unique slug.
+
+**Example:**
+```http
+GET /api/foods/nasi-goreng
+```
+
+Returns `404 Not Found` if the recipe does not exist.
+
+### Food Management Endpoints
+
+The following endpoints require authentication and the `KREATOR` or `ADMIN` role.
+
+#### POST /api/foods
+
+Create a new food recipe.
+
+**Request body:**
+```json
+{
+  "name": "Nasi Goreng",
+  "region": "Indonesia",
+  "tags": ["daerah"],
+  "emoji": "🍚",
+  "description": "Nasi goreng khas Indonesia",
+  "gradientFrom": "#ffffff",
+  "gradientTo": "#eeeeee",
+  "ingredients": ["Nasi", "Telur"],
+  "steps": ["Siapkan bahan", "Masak nasi goreng"]
+}
+```
+
+**Slug generation:**
+
+- The client does not need to provide a slug.
+- The backend automatically generates a slug from the recipe name.
+- Slugs are converted to lowercase and use hyphens.
+- If a slug already exists, the backend adds a numeric suffix to ensure uniqueness.
+
+**Example response:**
+```json
+{
+  "slug": "nasi-goreng",
+  "name": "Nasi Goreng",
+  "region": "Indonesia",
+  "tags": ["daerah"],
+  "emoji": "🍚",
+  "description": "Nasi goreng khas Indonesia",
+  "gradientFrom": "#ffffff",
+  "gradientTo": "#eeeeee",
+  "ingredients": ["Nasi", "Telur"],
+  "steps": ["Siapkan bahan", "Masak nasi goreng"]
+}
+```
+
+**Status:** `201 Created`
+
+#### PATCH /api/foods/{slug}
+
+Update an existing recipe using its slug.
+
+Only the fields included in the request body are updated.
+
+#### DELETE /api/foods/{slug}
+
+Delete an existing recipe using its slug.
+
+**Status:** `204 No Content`
+
+### Authorization
+
 **Query parameters:**
 
 | Parameter | Type | Description |
@@ -128,6 +211,19 @@ Mengambil daftar makanan.
 **Response:** `200 OK`
 
 Mengembalikan array objek makanan.
+| `GET` | `/api/foods` | List recipes |
+| `GET` | `/api/foods/{slug}` | Get recipe by slug |
+| `POST` | `/api/foods` | Create recipe |
+| `PATCH` | `/api/foods/{slug}` | Update recipe |
+| `DELETE` | `/api/foods/{slug}` | Delete recipe |
+
+Only `KREATOR` and `ADMIN` can create, update, and delete recipes.
+
+**Authorization error responses:**
+- `401 Unauthorized`: Missing, invalid, expired, or suspended-account token.
+- `403 Forbidden`: Authenticated user does not have the required role.
+- `404 Not Found`: Recipe with the specified slug does not exist.
+
 
 ### GET /api/foods/{slug}
 
