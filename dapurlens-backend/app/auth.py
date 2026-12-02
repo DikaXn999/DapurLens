@@ -66,3 +66,21 @@ def create_access_token(user_id: int) -> str:
 
 # Compatibility aliases untuk import lama dari app.auth.
 _user_from_token = get_user_from_token
+
+# Nama-nama yang sengaja diekspor ulang untuk kode/tes lama.
+__all__ = [
+    "_get_db",
+    "_user_from_token",
+    "ACCESS_TOKEN_EXPIRE_MINUTES",
+    "ALGORITHM",
+    "SECRET_KEY",
+    "create_access_token",
+    "get_current_user",
+    "get_optional_user",
+    "get_user_from_token",
+    "hash_password",
+    "oauth2_scheme",
+    "oauth2_scheme_optional",
+    "require_role",
+    "verify_password",
+]
