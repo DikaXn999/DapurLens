@@ -25,6 +25,7 @@ export interface RecognitionCandidate {
 }
 
 export interface RecognitionResult {
+  status: "MATCHED" | "UNCERTAIN" | "NOT_RECOGNIZED";	
   matched: boolean;
   food: Food | null;
   confidence: number;

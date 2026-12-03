@@ -46,3 +46,34 @@ Dokumentasi API tersedia di http://127.0.0.1:8000/docs.
 ## 4. Pengujian
 
     python -m pytest -v
+
+## 5. Import Dataset Resep
+
+Dataset awal DapurLens berisi 50 resep khas daerah yang tersedia di file Excel pada root repository:
+
+    DapurLens_50_Resep_Khas-Daerah.xlsx
+
+Pastikan PostgreSQL aktif, database sudah dibuat, dan konfigurasi DATABASE_URL pada app/.env sudah benar.
+
+Masuk ke folder backend dan pastikan virtual environment sudah aktif serta dependencies sudah terpasang.
+
+Jalankan simulasi import terlebih dahulu untuk memeriksa data tanpa mengubah database:
+
+    python .\scripts\import_recipes.py
+
+Jika hasil pemeriksaan sudah benar, jalankan import:
+
+    python .\scripts\import_recipes.py --commit
+
+Script akan:
+- Membaca dan memvalidasi 50 resep dari file Excel.
+- Membuat tabel database yang belum tersedia.
+- Melewati resep yang slug-nya sudah ada.
+- Menambahkan resep yang belum tersedia tanpa menggandakan data.
+- Menampilkan jumlah resep yang berhasil ditambahkan, dilewati, dan gagal.
+
+Untuk memeriksa jumlah resep, jalankan:
+
+    python -c "from app.database import SessionLocal; from app.models import Food; db = SessionLocal(); print('Total resep:', db.query(Food).count()); db.close()"
+
+Import dapat dijalankan kembali dengan aman. Resep yang sudah tersimpan tidak akan ditambahkan ulang.

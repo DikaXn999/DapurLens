@@ -1,4 +1,3 @@
-
 import argparse
 import sys
 from pathlib import Path
@@ -9,7 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND_DIR))
 
-from app.database import SessionLocal
+from app.database import Base, SessionLocal, engine
 from app.models import Food
 from app.utils import slugify
 
@@ -17,12 +16,20 @@ from app.utils import slugify
 EXCEL_PATH = BACKEND_DIR.parent / "DapurLens_50_Resep_Khas-Daerah.xlsx"
 SHEET_NAME = "Data Resep"
 
-GRADIENT_FROM = "#F3B6A8"
-GRADIENT_TO = "#E39C90"
+GRADIENTS = [
+    ("#DCEBD8", "#B7D8AE"),
+    ("#E9D6C2", "#CBA98A"),
+    ("#E4E9EF", "#C3CEDA"),
+    ("#FDEBC0", "#F6D493"),
+    ("#F3C9C2", "#E39C90"),
+]
 
+# Periode Viral bersifat opsional.
 REQUIRED_COLUMNS = [
     "Nama Makanan",
     "Asal Daerah",
+    "Viral?",
+    "Khas Daerah?",
     "Deskripsi Singkat",
     "Bahan-bahan",
     "Langkah Memasak",
@@ -47,13 +54,19 @@ def split_lines(value):
     ]
 
 
+def is_yes(value):
+    return clean_text(value).lower() == "ya"
+
+
 def validate_row(row):
     errors = []
 
+    # Validasi kolom wajib.
     for column in REQUIRED_COLUMNS:
         if not clean_text(row.get(column)):
             errors.append(f"Kolom '{column}' kosong")
 
+    # Validasi bahan dan langkah memasak.
     ingredients = split_lines(row.get("Bahan-bahan"))
     steps = split_lines(row.get("Langkah Memasak"))
 
@@ -63,10 +76,22 @@ def validate_row(row):
     if not steps:
         errors.append("Daftar langkah memasak kosong")
 
+    # Validasi nama dan slug.
     name = clean_text(row.get("Nama Makanan"))
 
     if name and not slugify(name):
-        errors.append("Nama makanan tidak menghasilkan slug yang valid")
+        errors.append(
+            "Nama makanan tidak menghasilkan slug yang valid"
+        )
+
+    # Validasi kategori.
+    for column in ["Viral?", "Khas Daerah?"]:
+        value = clean_text(row.get(column)).lower()
+
+        if value not in ["ya", "tidak"]:
+            errors.append(
+                f"Kolom '{column}' harus berisi 'Ya' atau 'Tidak'"
+            )
 
     return errors
 
@@ -125,6 +150,7 @@ def read_recipes(excel_path):
                 for column, index in header_map.items()
             }
 
+            # Lewati baris yang benar-benar kosong.
             if not any(clean_text(value) for value in row.values()):
                 continue
 
@@ -142,11 +168,30 @@ def read_recipes(excel_path):
         workbook.close()
 
 
+def build_tags(row):
+    tags = []
+
+    if is_yes(row["Viral?"]):
+        tags.append("viral")
+
+    if is_yes(row["Khas Daerah?"]):
+        tags.append("daerah")
+
+    return tags
+
+
 def import_recipes(excel_path, commit=False):
     recipes = read_recipes(excel_path)
 
-    valid_rows = [item for item in recipes if not item["errors"]]
-    invalid_rows = [item for item in recipes if item["errors"]]
+    valid_rows = [
+        item for item in recipes
+        if not item["errors"]
+    ]
+
+    invalid_rows = [
+        item for item in recipes
+        if item["errors"]
+    ]
 
     print(f"\nTotal baris resep: {len(recipes)}")
     print(f"Data valid: {len(valid_rows)}")
@@ -154,13 +199,18 @@ def import_recipes(excel_path, commit=False):
 
     for item in invalid_rows:
         print(f"\n[ERROR] Baris Excel {item['row']}")
+
         for error in item["errors"]:
             print(f"  - {error}")
 
+    # Dry-run adalah mode default.
     if not commit:
         print("\n[DRY RUN] Database tidak diubah.")
         print("Gunakan --commit untuk menyimpan data.")
         return
+
+    # Buat tabel yang belum tersedia.
+    Base.metadata.create_all(bind=engine)
 
     db = SessionLocal()
 
@@ -168,18 +218,19 @@ def import_recipes(excel_path, commit=False):
     skipped = 0
     failed = 0
 
-    # Slug yang sudah ada di database.
-    seen_slugs = {
-        slug for (slug,) in db.query(Food.slug).all()
-    }
-
     try:
+        # Ambil seluruh slug yang sudah ada.
+        seen_slugs = {
+            slug
+            for (slug,) in db.query(Food.slug).all()
+        }
+
         for item in valid_rows:
             row = item["data"]
             name = clean_text(row["Nama Makanan"])
             base_slug = slugify(name)
 
-            # Hindari duplikasi slug.
+            # Lewati resep yang sudah tersedia.
             if base_slug in seen_slugs:
                 print(f"[SKIP] Baris {item['row']}: {name}")
                 skipped += 1
@@ -194,22 +245,35 @@ def import_recipes(excel_path, commit=False):
                 suffix += 1
 
             try:
-                # Savepoint: kegagalan satu resep tidak
-                # membatalkan transaksi resep lainnya.
-                with db.begin_nested():
-                    food = Food(
-                        slug=slug,
-                        name=name,
-                        region=clean_text(row["Asal Daerah"]),
-                        tags=["daerah"],
-                        emoji=clean_text(row["Emoji (opsional)"]),
-                        description=clean_text(row["Deskripsi Singkat"]),
-                        gradient_from=GRADIENT_FROM,
-                        gradient_to=GRADIENT_TO,
-                        ingredients=split_lines(row["Bahan-bahan"]),
-                        steps=split_lines(row["Langkah Memasak"]),
-                    )
+                # Gradient berdasarkan urutan baris Excel.
+                gradient_from, gradient_to = GRADIENTS[
+                    (item["row"] - 2) % len(GRADIENTS)
+                ]
 
+                food = Food(
+                    slug=slug,
+                    name=name,
+                    region=clean_text(row["Asal Daerah"]),
+                    tags=build_tags(row),
+                    emoji=(
+                        clean_text(row["Emoji (opsional)"])
+                        or "🍽"
+                    ),
+                    description=clean_text(
+                        row["Deskripsi Singkat"]
+                    ),
+                    gradient_from=gradient_from,
+                    gradient_to=gradient_to,
+                    ingredients=split_lines(
+                        row["Bahan-bahan"]
+                    ),
+                    steps=split_lines(
+                        row["Langkah Memasak"]
+                    ),
+                )
+
+                # Savepoint untuk setiap resep.
+                with db.begin_nested():
                     db.add(food)
                     db.flush()
 
@@ -221,10 +285,10 @@ def import_recipes(excel_path, commit=False):
             except SQLAlchemyError as error:
                 failed += 1
                 print(
-                    f"[ERROR] Baris {item['row']}: {name} - {error}"
+                    f"[ERROR] Baris {item['row']}: "
+                    f"{name} - {error}"
                 )
 
-        # Commit seluruh resep yang berhasil.
         db.commit()
 
         print("\n========== HASIL IMPORT ==========")
@@ -243,7 +307,9 @@ def import_recipes(excel_path, commit=False):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Import resep daerah dari Excel ke database DapurLens."
+        description=(
+            "Import resep daerah dari Excel ke database DapurLens."
+        )
     )
 
     parser.add_argument(
@@ -264,7 +330,11 @@ def main():
     try:
         import_recipes(args.file, commit=args.commit)
 
-    except (FileNotFoundError, ValueError, SQLAlchemyError) as error:
+    except (
+        FileNotFoundError,
+        ValueError,
+        SQLAlchemyError,
+    ) as error:
         print(f"\n[GAGAL] {error}")
         sys.exit(1)
 

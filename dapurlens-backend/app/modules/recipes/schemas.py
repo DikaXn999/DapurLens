@@ -30,10 +30,9 @@ class FoodUpdate(BaseModel):
     ingredients: Optional[list[str]] = None
     steps: Optional[list[str]] = None
 
-    
+
 class FoodOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-
     slug: str
     name: str
     region: str
