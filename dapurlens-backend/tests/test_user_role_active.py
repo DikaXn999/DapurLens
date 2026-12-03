@@ -1,6 +1,6 @@
 
 from app.models import User
-from app.schemas import UserOut, TokenOut
+from app.modules.users.schemas import UserOut, TokenOut
 
 
 def test_user_role_default():

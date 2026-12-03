@@ -3,7 +3,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.models import User
-from app.auth import require_role, _user_from_token, get_current_user
+from app.auth import require_role, _user_from_token
 from app.database import get_db
 from app.main import app
 import app.modules.users.service as users_service

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Food, FoodInput, FoodTag } from "@/types/food";
 import { createFood, updateFood } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import { canCreateRecipe, canManageRecipe } from "@/lib/permissions";
 
 type Props = {
   mode: "create" | "edit";
@@ -18,16 +19,25 @@ const ALL_TAGS: { value: FoodTag; label: string }[] = [
 
 export default function RecipeForm({ mode, initialFood }: Props) {
   const router = useRouter();
-  const { user, token, loading: authLoading } = useAuth();
+  const { user, token, loading: authLoading, refreshUser } = useAuth();
 
-  // Jaga-jaga kalau ada yang buka URL /resep/baru atau /resep/x/edit
-  // langsung tanpa klik tombol (yang sudah disembunyikan untuk tamu) --
-  // begitu dipastikan BELUM login (bukan lagi loading), tendang ke /login.
+  // Siapa yang boleh membuka form ini:
+  //  - tambah resep : Pengguna & Kreator (Admin tidak mengunggah resep)
+  //  - edit resep   : Admin, atau Kreator pemilik resep itu
+  const allowed =
+    mode === "create" ? canCreateRecipe(user) : canManageRecipe(user, { ownerId: initialFood?.ownerId ?? null });
+
+  // Jaga-jaga kalau ada yang membuka URL /resep/baru atau /resep/x/edit langsung.
+  // Belum login -> /login; sudah login tapi tidak berhak -> dikembalikan.
+  // (Backend tetap menolak dengan 403 walaupun form ini berhasil dibuka.)
   useEffect(() => {
-    if (!authLoading && !user) {
+    if (authLoading) return;
+    if (!user) {
       router.replace("/login");
+    } else if (!allowed) {
+      router.replace(mode === "edit" && initialFood ? `/resep/${initialFood.slug}` : "/");
     }
-  }, [authLoading, user, router]);
+  }, [authLoading, user, allowed, mode, initialFood, router]);
 
   const [name, setName] = useState(initialFood?.name ?? "");
   const [region, setRegion] = useState(initialFood?.region ?? "");
@@ -75,6 +85,9 @@ export default function RecipeForm({ mode, initialFood }: Props) {
           ? await createFood(payload, token)
           : await updateFood(initialFood!.slug, payload, token);
 
+            // Unggah resep pertama menaikkan Pengguna jadi Kreator di backend;
+      // ambil ulang data user supaya peran di header langsung ikut berubah.
+      if (mode === "create") await refreshUser();
       router.push(`/resep/${saved.slug}`);
       router.refresh();
     } catch (err) {
@@ -83,6 +96,9 @@ export default function RecipeForm({ mode, initialFood }: Props) {
     }
   }
 
+  if (authLoading || !allowed) {
+    return <p className="py-10 text-center text-sm text-stone-500">Memeriksa akses...</p>;
+  }
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>

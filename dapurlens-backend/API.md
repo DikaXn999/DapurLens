@@ -107,16 +107,115 @@ DapurLens menggunakan tiga role pengguna:
 | `KREATOR` | Membuat, memperbarui, dan menghapus data makanan |
 | `ADMIN` | Membuat, memperbarui, dan menghapus data makanan |
 
-Operasi pengelolaan makanan memerlukan autentikasi dan role `KREATOR` atau `ADMIN`.
+Operasi pengelolaan makanan memerlukan autentikasi dan role `KREATOR` atau `ADMIN`. Pembaruan dan penghapusan resep hanya dapat dilakukan oleh pemilik resep atau `ADMIN`.
 
 - `401 Unauthorized`: Token tidak tersedia, tidak valid, kedaluwarsa, atau akun ditangguhkan.
-- `403 Forbidden`: Pengguna tidak memiliki role yang diperlukan.
+- `403 Forbidden`: Pengguna tidak memiliki role yang diperlukan, atau bukan pemilik resep (dan bukan `ADMIN`).
 
 ## Recipes / Food Endpoints
 
 ### GET /api/foods
 
 Mengambil daftar makanan.
+
+### Food Endpoints
+
+#### GET /api/foods
+
+Get all food recipes.
+
+**Optional query parameters:**
+- `tag`: Filter recipes by tag.
+- `q`: Search recipes by name or region.
+
+All recipe responses include `ownerId` (integer, or `null` for recipes without an owner such as seed data).
+
+#### GET /api/foods/{slug}
+
+Get a recipe by its unique slug.
+
+**Example:**
+```http
+GET /api/foods/nasi-goreng
+```
+
+Returns `404 Not Found` if the recipe does not exist.
+
+### Food Management Endpoints
+
+The following endpoints require authentication and the `KREATOR` or `ADMIN` role.
+
+#### POST /api/foods
+
+Create a new food recipe.
+
+**Request body:**
+```json
+{
+  "name": "Nasi Goreng",
+  "region": "Indonesia",
+  "tags": ["daerah"],
+  "emoji": "🍚",
+  "description": "Nasi goreng khas Indonesia",
+  "gradientFrom": "#ffffff",
+  "gradientTo": "#eeeeee",
+  "ingredients": ["Nasi", "Telur"],
+  "steps": ["Siapkan bahan", "Masak nasi goreng"]
+}
+```
+
+**Ownership:**
+
+- The recipe owner is taken from the authenticated user's token.
+- Any `owner_id` or `ownerId` in the request body is ignored.
+
+**Slug generation:**
+
+- The client does not need to provide a slug. A slug sent in the request body is ignored.
+- The backend automatically generates a slug from the recipe name.
+- Slugs are converted to lowercase and use hyphens.
+- If a slug already exists, the backend adds a numeric suffix to ensure uniqueness.
+
+**Example response:**
+```json
+{
+  "slug": "nasi-goreng",
+  "name": "Nasi Goreng",
+  "region": "Indonesia",
+  "tags": ["daerah"],
+  "emoji": "🍚",
+  "description": "Nasi goreng khas Indonesia",
+  "gradientFrom": "#ffffff",
+  "gradientTo": "#eeeeee",
+  "ingredients": ["Nasi", "Telur"],
+  "steps": ["Siapkan bahan", "Masak nasi goreng"],
+  "ownerId": 1
+}
+```
+
+**Status:** `201 Created`
+
+#### PATCH /api/foods/{slug}
+
+Update an existing recipe using its slug.
+
+Only the fields included in the request body are updated.
+
+Only the recipe owner or an `ADMIN` can update the recipe. Recipes without an owner (seed data) can only be updated by an `ADMIN`.
+
+Returns `403 Forbidden` if the user is neither the owner nor an `ADMIN`, and `404 Not Found` if the recipe does not exist.
+
+#### DELETE /api/foods/{slug}
+
+Delete an existing recipe using its slug.
+
+Only the recipe owner or an `ADMIN` can delete the recipe. Recipes without an owner (seed data) can only be deleted by an `ADMIN`.
+
+**Status:** `204 No Content`
+
+Returns `403 Forbidden` if the user is neither the owner nor an `ADMIN`, and `404 Not Found` if the recipe does not exist.
+
+### Authorization
 
 **Query parameters:**
 
@@ -128,6 +227,19 @@ Mengambil daftar makanan.
 **Response:** `200 OK`
 
 Mengembalikan array objek makanan.
+| `GET` | `/api/foods` | List recipes |
+| `GET` | `/api/foods/{slug}` | Get recipe by slug |
+| `POST` | `/api/foods` | Create recipe |
+| `PATCH` | `/api/foods/{slug}` | Update recipe |
+| `DELETE` | `/api/foods/{slug}` | Delete recipe |
+
+Only `KREATOR` and `ADMIN` can create, update, and delete recipes. In addition, update and delete are limited to the recipe owner or an `ADMIN`.
+
+**Authorization error responses:**
+- `401 Unauthorized`: Missing, invalid, expired, or suspended-account token.
+- `403 Forbidden`: Authenticated user does not have the required role, or is not the owner of the recipe (and is not an `ADMIN`).
+- `404 Not Found`: Recipe with the specified slug does not exist.
+
 
 ### GET /api/foods/{slug}
 
@@ -149,7 +261,6 @@ Membuat data makanan baru.
 
 ```json
 {
-  "slug": "rendang",
   "name": "Rendang",
   "region": "Sumatera Barat",
   "tags": ["daerah"],
@@ -166,7 +277,9 @@ Membuat data makanan baru.
 
 Mengembalikan objek makanan yang berhasil dibuat.
 
-Slug akan dibuat unik oleh service jika terjadi konflik.
+Slug dibuat otomatis dari nama dan dibuat unik oleh service jika terjadi konflik. Field `slug` pada request body diabaikan.
+
+Pemilik resep (`ownerId`) diambil dari token pengguna yang login. Nilai `owner_id` atau `ownerId` pada request body diabaikan.
 
 ### PATCH /api/foods/{slug}
 
@@ -180,7 +293,12 @@ Memperbarui data makanan berdasarkan slug.
 
 Mengembalikan objek makanan setelah diperbarui.
 
-**Error:** `404 Not Found` jika makanan tidak ditemukan.
+Hanya pemilik resep atau `ADMIN` yang dapat memperbarui. Resep tanpa pemilik (data seed) hanya dapat diperbarui oleh `ADMIN`.
+
+**Error:**
+
+- `403 Forbidden`: Pengguna bukan pemilik resep dan bukan `ADMIN`.
+- `404 Not Found`: Makanan tidak ditemukan.
 
 ### DELETE /api/foods/{slug}
 
@@ -188,9 +306,14 @@ Menghapus data makanan berdasarkan slug.
 
 **Authentication:** Bearer token dengan role `KREATOR` atau `ADMIN`.
 
+Hanya pemilik resep atau `ADMIN` yang dapat menghapus. Resep tanpa pemilik (data seed) hanya dapat dihapus oleh `ADMIN`.
+
 **Response:** `204 No Content`
 
-**Error:** `404 Not Found` jika makanan tidak ditemukan.
+**Error:**
+
+- `403 Forbidden`: Pengguna bukan pemilik resep dan bukan `ADMIN`.
+- `404 Not Found`: Makanan tidak ditemukan.
 
 ### Food Object
 
@@ -206,6 +329,7 @@ Menghapus data makanan berdasarkan slug.
 | `gradientTo` | string |
 | `ingredients` | array of string |
 | `steps` | array of string |
+| `ownerId` | integer atau null |
 
 Tag yang didukung: `viral`, `daerah`, dan `western`.
 

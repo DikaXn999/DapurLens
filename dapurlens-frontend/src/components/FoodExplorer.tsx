@@ -5,7 +5,7 @@ import { Food, FoodTag } from "@/types/food";
 import FoodCard from "./FoodCard";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-import { ROLE_LABELS } from "@/lib/permissions";
+import { canCreateRecipe, ROLE_LABELS } from "@/lib/permissions";
 
 type Props = { foods: Food[] };
 type FilterValue = "all" | FoodTag;
@@ -116,9 +116,18 @@ export default function FoodExplorer({ foods }: Props) {
 
         <div className="mb-3 flex items-center justify-between">
           <p className="text-base font-bold text-stone-900">{sectionLabel}</p>
-          <Link href="/resep/baru" className="text-xs font-bold text-[#C1272D]">
-            + Tambah resep
-          </Link>
+                    {/* Hanya Pengguna & Kreator yang bisa mengunggah resep. Guest diarahkan
+              masuk dulu; Admin tidak melihat tombol ini (fokusnya moderasi). */}
+          {!loading && canCreateRecipe(user) && (
+            <Link href="/resep/baru" className="text-xs font-bold text-[#C1272D]">
+              + Tambah resep
+            </Link>
+          )}
+          {!loading && !user && (
+            <Link href="/login" className="text-xs font-bold text-[#C1272D]">
+              Masuk untuk tambah resep
+            </Link>
+          )}
         </div>
 
         {filteredFoods.length === 0 ? (

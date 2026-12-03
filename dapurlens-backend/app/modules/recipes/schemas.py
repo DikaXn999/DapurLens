@@ -7,7 +7,7 @@ FoodTag = Literal["viral", "daerah", "western"]
 
 
 class FoodCreate(BaseModel):
-    slug: str = Field(..., description="Unique identifier for the food item")
+    slug: Optional[str] = Field(None, description="Diabaikan: slug dibuat otomatis dari nama")
     name: str = Field(..., description="Name of the food item")
     region: str = Field(..., description="Region where the food is popular")
     tags: list[FoodTag] = Field(..., description="Tags associated with the food item")
@@ -33,7 +33,6 @@ class FoodUpdate(BaseModel):
 
 class FoodOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-
     slug: str
     name: str
     region: str
@@ -44,3 +43,4 @@ class FoodOut(BaseModel):
     gradientTo: str
     ingredients: list[str]
     steps: list[str]
+    ownerId: Optional[int] = None

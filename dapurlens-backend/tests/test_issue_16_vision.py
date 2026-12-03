@@ -19,6 +19,7 @@ def make_food(slug, name):
 	gradient_to="#eeeeee",
         ingredients=["Bahan 1"],
         steps=["Langkah 1"],
+        owner_id=None,
     )
 
 
