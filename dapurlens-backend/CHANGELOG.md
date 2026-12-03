@@ -33,6 +33,9 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Recipes without an owner (seed data) can only be updated or deleted by `ADMIN`.
 - Made `slug` optional in the recipe creation payload because it is generated from the name.
 
+### Fixed
+- Recipe detail page now shows a single Edit button, and Edit/Delete are visible only to the recipe owner and `ADMIN`; guests and other users no longer see them (#12).
+
 ### Security
 - Documented the use of environment variables for `DATABASE_URL` and `SECRET_KEY`.
 - Documented application behavior when required configuration is missing.
