@@ -31,9 +31,9 @@ def get_food(slug: str, db: Session = Depends(get_db)):
 def create_food(
     payload: FoodCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_role("KREATOR", "ADMIN")),
+    current_user: User = Depends(require_role("KREATOR", "ADMIN")),
 ):
-    return service.create_food(db, payload)
+    return service.create_food(db, payload, owner_id=current_user.id)
 
 
 @router.patch("/{slug}", response_model=FoodOut)
@@ -41,16 +41,16 @@ def update_food(
     slug: str,
     payload: FoodUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_role("KREATOR", "ADMIN")),
+    current_user: User = Depends(require_role("KREATOR", "ADMIN")),
 ):
-    return service.update_food(db, slug, payload)
+    return service.update_food(db, slug, payload, current_user)
 
 
 @router.delete("/{slug}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_food(
     slug: str,
     db: Session = Depends(get_db),
-    _: User = Depends(require_role("KREATOR", "ADMIN")),
+    current_user: User = Depends(require_role("KREATOR", "ADMIN")),
 ):
-    service.delete_food(db, slug)
+    service.delete_food(db, slug, current_user)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

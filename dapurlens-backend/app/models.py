@@ -24,7 +24,12 @@ class Food(Base):
     gradient_to = Column(String, nullable=False)
     ingredients = Column(ARRAY(String), nullable=False, default=list)
     steps = Column(ARRAY(String), nullable=False, default=list)
-
+    owner_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     recognition_results = relationship("RecognitionResult", back_populates="food")
 
 class User(Base):
