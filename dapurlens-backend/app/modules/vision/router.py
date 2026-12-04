@@ -1,3 +1,4 @@
+
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
@@ -39,9 +40,11 @@ async def recognize(
         image_bytes = await read_image_upload(image)
 
         result = await service.run_recognition(
-            image_bytes,
-            metadata.content_type,
-            db,
+            image_bytes=image_bytes,
+            content_type=metadata.content_type,
+            db=db,
+            user_id=user.id if user else None,
+            original_filename=metadata.filename,
         )
     except HTTPException:
         if guest_id:

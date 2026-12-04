@@ -1,3 +1,4 @@
+
 # DapurLens API Documentation
 
 Dokumentasi endpoint backend DapurLens.
@@ -227,6 +228,9 @@ Returns `403 Forbidden` if the user is neither the owner nor an `ADMIN`, and `40
 **Response:** `200 OK`
 
 Mengembalikan array objek makanan.
+
+| Method | Endpoint | Description |
+|---|---|---|
 | `GET` | `/api/foods` | List recipes |
 | `GET` | `/api/foods/{slug}` | Get recipe by slug |
 | `POST` | `/api/foods` | Create recipe |
@@ -239,7 +243,6 @@ Only `KREATOR` and `ADMIN` can create, update, and delete recipes. In addition, 
 - `401 Unauthorized`: Missing, invalid, expired, or suspended-account token.
 - `403 Forbidden`: Authenticated user does not have the required role, or is not the owner of the recipe (and is not an `ADMIN`).
 - `404 Not Found`: Recipe with the specified slug does not exist.
-
 
 ### GET /api/foods/{slug}
 
@@ -333,6 +336,55 @@ Hanya pemilik resep atau `ADMIN` yang dapat menghapus. Resep tanpa pemilik (data
 
 Tag yang didukung: `viral`, `daerah`, dan `western`.
 
+## Media / Image Storage
+
+Foto disimpan melalui `StorageAdapter` dengan implementasi penyimpanan lokal.
+
+Format gambar yang didukung:
+- JPEG (`image/jpeg`)
+- PNG (`image/png`)
+- WebP (`image/webp`)
+
+### POST /api/images
+
+Mengunggah foto untuk pengguna yang sudah login.
+
+**Authentication:** Bearer Token
+
+**Content-Type:** `multipart/form-data`
+
+| Field | Type | Description |
+|---|---|---|
+| `image` | file | Foto yang akan diunggah |
+
+**Response:** `201 Created`
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | ID foto |
+| `uploader_id` | integer | ID pemilik foto |
+| `original_filename` | string atau null | Nama file asli |
+| `content_type` | string | MIME type gambar |
+| `created_at` | datetime | Waktu unggah |
+
+`storage_key` tidak ditampilkan dalam response.
+
+### GET /api/images/{image_id}
+
+Mengambil file foto berdasarkan ID.
+
+**Authentication:** Bearer Token
+
+Foto hanya dapat diakses oleh pengguna yang mengunggahnya.
+
+**Response:** `200 OK`
+
+Mengembalikan data gambar sesuai MIME type aslinya.
+
+**Possible errors:**
+- `401 Unauthorized`: Pengguna belum login atau token tidak valid.
+- `404 Not Found`: Foto tidak ditemukan atau bukan milik pengguna.
+
 ## Vision / Food Recognition
 
 ### POST /api/vision/recognize
@@ -354,6 +406,13 @@ Endpoint dapat digunakan oleh pengguna yang login maupun guest.
 Guest harus mengirim header `X-Guest-Id` yang valid. Guest scan quota akan diperiksa sebelum proses recognition.
 
 Pengguna yang sudah login tidak menggunakan kuota guest.
+
+**Penyimpanan riwayat deteksi:**
+
+- Pengguna yang login: foto disimpan ke tabel `images`, hasil pengenalan disimpan ke `food_detections`, dan kandidat resep disimpan ke `detection_candidates`.
+- Guest: hasil pengenalan tidak disimpan sebagai riwayat karena tidak memiliki akun pengguna.
+- Status deteksi: `MATCHED`, `UNCERTAIN`, atau `NOT_RECOGNIZED`.
+- Foto hanya dapat diakses oleh pemiliknya melalui endpoint `/api/images/{image_id}`.
 
 **Response:** `200 OK`
 

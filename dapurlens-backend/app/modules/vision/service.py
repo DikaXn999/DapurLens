@@ -1,8 +1,15 @@
+
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from ...models import Recipe
+from ...models import (
+    Recipe,
+    Image,
+    FoodDetection,
+    DetectionCandidate,
+)
 from ...vision import recognize_food
+from ..media.service import MediaService
 from ..recipes.service import to_food_out
 from .schemas import RecognitionOut
 
@@ -12,10 +19,92 @@ UNCERTAIN_THRESHOLD = 0.3
 MAX_CANDIDATES = 3
 
 
+def save_detection_history(
+    image_bytes: bytes,
+    content_type: str,
+    original_filename: str | None,
+    user_id: int,
+    best_food: Recipe | None,
+    recognition: RecognitionOut,
+    foods_by_slug: dict,
+    db: Session,
+) -> None:
+    """Menyimpan foto dan riwayat deteksi milik pengguna."""
+
+    media_service = MediaService()
+
+    image = media_service.save_image(
+        file_bytes=image_bytes,
+        content_type=content_type,
+        uploader_id=user_id,
+        original_filename=original_filename,
+        db=db,
+    )
+
+    try:
+        detection = FoodDetection(
+            user_id=user_id,
+            image_id=image.id,
+            best_recipe_id=best_food.id if best_food else None,
+            status=recognition.status,
+            confidence_score=recognition.confidence,
+        )
+
+        db.add(detection)
+        db.flush()
+
+        # Simpan kandidat terbaik untuk status MATCHED.
+        if recognition.status == "MATCHED" and best_food:
+            db.add(
+                DetectionCandidate(
+                    detection_id=detection.id,
+                    recipe_id=best_food.id,
+                    confidence_score=recognition.confidence,
+                )
+            )
+
+        # Simpan seluruh kandidat untuk status UNCERTAIN.
+        elif recognition.status == "UNCERTAIN":
+            for candidate in recognition.candidates:
+                recipe = foods_by_slug.get(candidate.slug)
+
+                if recipe:
+                    db.add(
+                        DetectionCandidate(
+                            detection_id=detection.id,
+                            recipe_id=recipe.id,
+                            confidence_score=candidate.confidence,
+                        )
+                    )
+
+        db.commit()
+
+    except Exception:
+        db.rollback()
+
+        # Bersihkan file dan metadata foto jika penyimpanan deteksi gagal.
+        try:
+            media_service.storage.delete(image.storage_key)
+        except (OSError, ValueError):
+            pass
+
+        try:
+            db.query(Image).filter(Image.id == image.id).delete(
+                synchronize_session=False
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
+
+        raise
+
+
 async def run_recognition(
     image_bytes: bytes,
     content_type: str,
     db: Session,
+    user_id: int | None = None,
+    original_filename: str | None = None,
 ) -> RecognitionOut:
     foods = db.query(Recipe).all()
 
@@ -41,9 +130,8 @@ async def run_recognition(
         raise HTTPException(
             status_code=502,
             detail="Gagal memproses gambar, coba lagi",
-        )
+        ) from exc
 
-    # Pastikan confidence berada dalam rentang 0–1.
     try:
         confidence = float(result.get("confidence", 0.0) or 0.0)
     except (TypeError, ValueError):
@@ -52,15 +140,13 @@ async def run_recognition(
     if not 0.0 <= confidence <= 1.0:
         confidence = 0.0
 
-    # Siapkan lookup resep agar kandidat hanya berasal dari database.
     foods_by_slug = {food.slug: food for food in foods}
 
     best_slug = result.get("best_match_slug")
     best_food = foods_by_slug.get(best_slug) if best_slug else None
 
-    # MATCHED: hasil utama memiliki confidence minimal 60%.
     if best_food and confidence >= MATCH_THRESHOLD:
-        return RecognitionOut(
+        recognition = RecognitionOut(
             status="MATCHED",
             matched=True,
             food=to_food_out(best_food),
@@ -68,10 +154,8 @@ async def run_recognition(
             message="Makanan berhasil dikenali!",
         )
 
-    # NOT_RECOGNIZED: confidence di bawah 30% atau tidak ada
-    # resep utama yang valid di database.
-    if confidence < UNCERTAIN_THRESHOLD or not best_food:
-        return RecognitionOut(
+    elif confidence < UNCERTAIN_THRESHOLD or not best_food:
+        recognition = RecognitionOut(
             status="NOT_RECOGNIZED",
             matched=False,
             confidence=confidence,
@@ -82,56 +166,73 @@ async def run_recognition(
             ),
         )
 
-    # UNCERTAIN: confidence 30% sampai kurang dari 60%.
-    candidates = []
-    seen_slugs = set()
-
-    # Masukkan prediksi terbaik terlebih dahulu.
-    candidates.append(
-        {
-            "slug": best_food.slug,
-            "name": best_food.name,
-            "confidence": confidence,
-        }
-    )
-    seen_slugs.add(best_food.slug)
-
-    # Tambahkan alternatif valid dari database.
-    for alt in result.get("alternatives", []):
-        if len(candidates) >= MAX_CANDIDATES:
-            break
-
-        if not isinstance(alt, dict):
-            continue
-
-        slug = alt.get("slug")
-        food = foods_by_slug.get(slug) if slug else None
-
-        if not food or food.slug in seen_slugs:
-            continue
-
-        try:
-            alt_confidence = float(alt.get("confidence", 0.0) or 0.0)
-        except (TypeError, ValueError):
-            continue
-
-        if not 0.0 <= alt_confidence <= 1.0:
-            continue
+    else:
+        candidates = []
+        seen_slugs = set()
 
         candidates.append(
             {
-                "slug": food.slug,
-                "name": food.name,
-                "confidence": alt_confidence,
+                "slug": best_food.slug,
+                "name": best_food.name,
+                "confidence": confidence,
             }
         )
-        seen_slugs.add(food.slug)
+        seen_slugs.add(best_food.slug)
 
-    return RecognitionOut(
-        status="UNCERTAIN",
-        matched=False,
-        confidence=confidence,
-        candidates=candidates,
-        message="Kami belum sepenuhnya yakin. Apakah salah satu makanan ini yang kamu maksud?",
-    )
+        for alt in result.get("alternatives", []):
+            if len(candidates) >= MAX_CANDIDATES:
+                break
 
+            if not isinstance(alt, dict):
+                continue
+
+            slug = alt.get("slug")
+            food = foods_by_slug.get(slug) if slug else None
+
+            if not food or food.slug in seen_slugs:
+                continue
+
+            try:
+                alt_confidence = float(
+                    alt.get("confidence", 0.0) or 0.0
+                )
+            except (TypeError, ValueError):
+                continue
+
+            if not 0.0 <= alt_confidence <= 1.0:
+                continue
+
+            candidates.append(
+                {
+                    "slug": food.slug,
+                    "name": food.name,
+                    "confidence": alt_confidence,
+                }
+            )
+            seen_slugs.add(food.slug)
+
+        recognition = RecognitionOut(
+            status="UNCERTAIN",
+            matched=False,
+            confidence=confidence,
+            candidates=candidates,
+            message=(
+                "Kami belum sepenuhnya yakin. "
+                "Apakah salah satu makanan ini yang kamu maksud?"
+            ),
+        )
+
+    # Riwayat hanya disimpan untuk pengguna yang sudah login.
+    if user_id is not None:
+        save_detection_history(
+            image_bytes=image_bytes,
+            content_type=content_type,
+            original_filename=original_filename,
+            user_id=user_id,
+            best_food=best_food,
+            recognition=recognition,
+            foods_by_slug=foods_by_slug,
+            db=db,
+        )
+
+    return recognition
