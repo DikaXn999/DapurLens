@@ -26,6 +26,7 @@ def to_food_out(food: Food) -> FoodOut:
     )
 
     return FoodOut(
+	id=getattr(food, "id", None),
         slug=food.slug,
         name=food.name,
         region=food.region,
