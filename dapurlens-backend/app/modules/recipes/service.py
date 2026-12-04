@@ -1,13 +1,30 @@
+
 from fastapi import HTTPException, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from ...models import Food, User
+from ...models import Food, Ingredient, RecipeStep, User
 from ...utils import slugify
 from .schemas import FoodCreate, FoodOut, FoodUpdate
 
 
 def to_food_out(food: Food) -> FoodOut:
+    # Mendukung relasi baru dan objek pengujian dengan format lama.
+    ingredient_items = getattr(food, "ingredient_items", None)
+    recipe_steps = getattr(food, "recipe_steps", None)
+
+    ingredients = (
+        [item.item_text for item in ingredient_items]
+        if ingredient_items is not None
+        else getattr(food, "ingredients", [])
+    )
+
+    steps = (
+        [step.instruction for step in recipe_steps]
+        if recipe_steps is not None
+        else getattr(food, "steps", [])
+    )
+
     return FoodOut(
         slug=food.slug,
         name=food.name,
@@ -17,15 +34,13 @@ def to_food_out(food: Food) -> FoodOut:
         description=food.description,
         gradientFrom=food.gradient_from,
         gradientTo=food.gradient_to,
-        ingredients=food.ingredients,
-        steps=food.steps,
+        ingredients=ingredients,
+        steps=steps,
         ownerId=food.owner_id,
     )
 
 
 def can_modify_food(user: User, food: Food) -> bool:
-    """Admin boleh semua. Selain itu hanya pemilik resep.
-    Resep tanpa pemilik (seed) hanya bisa dikelola Admin."""
     if user.role == "ADMIN":
         return True
     return food.owner_id is not None and food.owner_id == user.id
@@ -83,10 +98,18 @@ def create_food(db: Session, payload: FoodCreate, owner_id: int) -> FoodOut:
         description=payload.description,
         gradient_from=payload.gradientFrom,
         gradient_to=payload.gradientTo,
-        ingredients=payload.ingredients,
-        steps=payload.steps,
         owner_id=owner_id,
     )
+
+    food.ingredient_items = [
+        Ingredient(item_text=item, sort_order=index)
+        for index, item in enumerate(payload.ingredients, start=1)
+    ]
+
+    food.recipe_steps = [
+        RecipeStep(instruction=step, step_number=index)
+        for index, step in enumerate(payload.steps, start=1)
+    ]
 
     db.add(food)
     db.commit()
@@ -100,13 +123,25 @@ def update_food(db: Session, slug: str, payload: FoodUpdate, user: User) -> Food
     _ensure_can_modify(user, food)
 
     updates = payload.model_dump(exclude_unset=True)
+
     field_map = {
         "gradientFrom": "gradient_from",
         "gradientTo": "gradient_to",
     }
 
     for field, value in updates.items():
-        setattr(food, field_map.get(field, field), value)
+        if field == "ingredients":
+            food.ingredient_items = [
+                Ingredient(item_text=item, sort_order=index)
+                for index, item in enumerate(value, start=1)
+            ]
+        elif field == "steps":
+            food.recipe_steps = [
+                RecipeStep(instruction=step, step_number=index)
+                for index, step in enumerate(value, start=1)
+            ]
+        else:
+            setattr(food, field_map.get(field, field), value)
 
     db.commit()
     db.refresh(food)

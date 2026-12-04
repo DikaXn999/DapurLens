@@ -1,7 +1,7 @@
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from ...models import Food
+from ...models import Recipe
 from ...vision import recognize_food
 from ..recipes.service import to_food_out
 from .schemas import RecognitionOut
@@ -17,7 +17,7 @@ async def run_recognition(
     content_type: str,
     db: Session,
 ) -> RecognitionOut:
-    foods = db.query(Food).all()
+    foods = db.query(Recipe).all()
 
     known_foods = [
         {"slug": food.slug, "name": food.name}
@@ -134,3 +134,4 @@ async def run_recognition(
         candidates=candidates,
         message="Kami belum sepenuhnya yakin. Apakah salah satu makanan ini yang kamu maksud?",
     )
+
