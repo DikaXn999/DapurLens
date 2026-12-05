@@ -1,5 +1,6 @@
 import json
 import os
+import time
 
 from google import genai
 from google.genai import types
@@ -45,37 +46,55 @@ def _build_config() -> types.GenerateContentConfig:
     return types.GenerateContentConfig(**kwargs)
 
 
+
 def recognize_food(image_bytes: bytes, media_type: str, known_foods: list[dict]) -> dict:
     """
-    Kirim foto ke Gemini, minta dicocokkan ke salah satu resep yang ada di
-    database. Signature fungsi ini SAMA PERSIS dengan versi Claude, jadi
-    main.py tidak perlu diubah sama sekali.
+    Kirim foto ke Gemini dan cocokkan dengan resep database.
+    Retry otomatis hingga 3 kali jika Gemini mengalami error 503.
     """
-    # Client dibuat DI SINI (bukan di level modul) karena genai.Client()
-    # langsung error kalau API key belum diset. Kalau dibuat di level modul,
-    # seluruh backend akan gagal start hanya karena key belum dipasang.
-    # API key dibaca otomatis dari environment variable GEMINI_API_KEY.
     client = genai.Client()
 
-    response = client.models.generate_content(
-        model=MODEL,
-        contents=[
-            types.Part.from_bytes(data=image_bytes, mime_type=media_type),
-            _build_prompt(known_foods),
-        ],
-        # response_mime_type="application/json" memaksa Gemini membalas JSON
-        # valid -- lebih andal daripada cuma "meminta" lewat prompt. Sengaja
-        # tidak membatasi max_output_tokens terlalu kecil karena model baru
-        # Gemini memakai token untuk "berpikir" dulu, dan batas yang sempit
-        # bisa memotong jawabannya.
-        config=_build_config(),
-    )
+    max_attempts = 3
 
-    raw_text = (response.text or "").strip()
+    for attempt in range(max_attempts):
+        try:
+            response = client.models.generate_content(
+                model=MODEL,
+                contents=[
+                    types.Part.from_bytes(
+                        data=image_bytes,
+                        mime_type=media_type,
+                    ),
+                    _build_prompt(known_foods),
+                ],
+                config=_build_config(),
+            )
 
-    try:
-        return json.loads(raw_text)
-    except json.JSONDecodeError:
-        # Kalau jawaban tidak bisa dibaca (atau diblokir filter keamanan),
-        # jangan sampai seluruh request error -- anggap "tidak yakin".
-        return {"best_match_slug": None, "confidence": 0.0, "alternatives": [], "reasoning": "Gagal memproses hasil"}
+            raw_text = (response.text or "").strip()
+
+            try:
+                return json.loads(raw_text)
+            except json.JSONDecodeError:
+                return {
+                    "best_match_slug": None,
+                    "confidence": 0.0,
+                    "alternatives": [],
+                    "reasoning": "Gagal memproses hasil",
+                }
+
+        except Exception as exc:
+            error_code = getattr(exc, "code", None)
+
+            if error_code == 503 and attempt < max_attempts - 1:
+                delay = 2 ** attempt
+
+                print(
+                    f"[vision] Gemini sedang sibuk (503). "
+                    f"Percobaan {attempt + 1}/{max_attempts}. "
+                    f"Mencoba lagi dalam {delay} detik..."
+                )
+
+                time.sleep(delay)
+                continue
+
+            raise

@@ -11,6 +11,7 @@ export interface User {
   email: string;
   name: string;
   role: Role;
+  is_active: boolean;
 }
 
 export interface AuthResponse {

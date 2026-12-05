@@ -1,0 +1,21 @@
+from typing import Literal, Optional
+
+from pydantic import BaseModel, Field
+
+from ..recipes.schemas import FoodOut
+
+
+class RecognitionCandidateOut(BaseModel):
+    slug: str
+    name: str
+    confidence: float
+
+
+class RecognitionOut(BaseModel):
+    status: Literal["MATCHED", "UNCERTAIN", "NOT_RECOGNIZED"]
+    matched: bool
+    food: Optional[FoodOut] = None
+    confidence: float = 0.0
+    candidates: list[RecognitionCandidateOut] = Field(default_factory=list)
+    message: str = ""
+    guestRemaining: Optional[int] = None

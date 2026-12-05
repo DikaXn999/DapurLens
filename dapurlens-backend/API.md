@@ -1,0 +1,469 @@
+# DapurLens API Documentation
+
+Dokumentasi endpoint backend DapurLens.
+
+## Architecture
+
+Backend menggunakan modular architecture dengan pembagian:
+
+| Module | Responsibility |
+|---|---|
+| `users` | Registration, login, dan informasi pengguna |
+| `recipes` | Pengelolaan data makanan |
+| `media` | Validasi metadata dan pembacaan file gambar |
+| `vision` | Pengenalan makanan menggunakan gambar |
+| `gateway` | CORS, error handling, authentication, dan authorization |
+
+Gateway menyediakan dependency autentikasi dan otorisasi yang digunakan oleh router setiap modul.
+
+## Authentication
+
+Semua endpoint autentikasi menggunakan prefix `/api/auth`.
+
+### POST /api/auth/register
+
+Mendaftarkan pengguna baru.
+
+**Request body:**
+```json
+{
+  "email": "user@example.com",
+  "name": "Example User",
+  "password": "your-password"
+}
+```
+
+**Response:** `201 Created`
+
+Mengembalikan access token dan informasi pengguna.
+
+Pengguna baru mendapatkan role `PENGGUNA` dan status aktif (`is_active: true`).
+
+### POST /api/auth/login
+
+Melakukan autentikasi pengguna.
+
+**Request body:**
+```json
+{
+  "email": "user@example.com",
+  "password": "your-password"
+}
+```
+
+**Response:** `200 OK`
+
+```json
+{
+  "access_token": "<jwt-token>",
+  "token_type": "bearer",
+  "user": {
+    "id": 1,
+    "email": "user@example.com",
+    "name": "Example User",
+    "role": "PENGGUNA",
+    "is_active": true
+  }
+}
+```
+
+Akun yang ditangguhkan ditolak dengan HTTP `401 Unauthorized`.
+
+### GET /api/auth/me
+
+Mengambil informasi pengguna yang sedang login.
+
+**Authentication:** Bearer token required.
+
+**Response:** `200 OK`
+
+```json
+{
+  "id": 1,
+  "email": "user@example.com",
+  "name": "Example User",
+  "role": "PENGGUNA",
+  "is_active": true
+}
+```
+
+Token milik akun yang tidak aktif ditolak dengan HTTP `401 Unauthorized`.
+
+### Bearer Token
+
+Kirim access token melalui HTTP header:
+
+```http
+Authorization: Bearer <jwt-token>
+```
+
+## User Roles and Permissions
+
+DapurLens menggunakan tiga role pengguna:
+
+| Role | Permissions |
+|---|---|
+| `PENGGUNA` | Mengakses fitur pengguna dan pengenalan makanan |
+| `KREATOR` | Membuat, memperbarui, dan menghapus data makanan |
+| `ADMIN` | Membuat, memperbarui, dan menghapus data makanan |
+
+Operasi pengelolaan makanan memerlukan autentikasi dan role `KREATOR` atau `ADMIN`. Pembaruan dan penghapusan resep hanya dapat dilakukan oleh pemilik resep atau `ADMIN`.
+
+- `401 Unauthorized`: Token tidak tersedia, tidak valid, kedaluwarsa, atau akun ditangguhkan.
+- `403 Forbidden`: Pengguna tidak memiliki role yang diperlukan, atau bukan pemilik resep (dan bukan `ADMIN`).
+
+## Recipes / Food Endpoints
+
+### GET /api/foods
+
+Mengambil daftar makanan.
+
+### Food Endpoints
+
+#### GET /api/foods
+
+Get all food recipes.
+
+**Optional query parameters:**
+- `tag`: Filter recipes by tag.
+- `q`: Search recipes by name or region.
+
+All recipe responses include `ownerId` (integer, or `null` for recipes without an owner such as seed data).
+
+#### GET /api/foods/{slug}
+
+Get a recipe by its unique slug.
+
+**Example:**
+```http
+GET /api/foods/nasi-goreng
+```
+
+Returns `404 Not Found` if the recipe does not exist.
+
+### Food Management Endpoints
+
+The following endpoints require authentication and the `KREATOR` or `ADMIN` role.
+
+#### POST /api/foods
+
+Create a new food recipe.
+
+**Request body:**
+```json
+{
+  "name": "Nasi Goreng",
+  "region": "Indonesia",
+  "tags": ["daerah"],
+  "emoji": "🍚",
+  "description": "Nasi goreng khas Indonesia",
+  "gradientFrom": "#ffffff",
+  "gradientTo": "#eeeeee",
+  "ingredients": ["Nasi", "Telur"],
+  "steps": ["Siapkan bahan", "Masak nasi goreng"]
+}
+```
+
+**Ownership:**
+
+- The recipe owner is taken from the authenticated user's token.
+- Any `owner_id` or `ownerId` in the request body is ignored.
+
+**Slug generation:**
+
+- The client does not need to provide a slug. A slug sent in the request body is ignored.
+- The backend automatically generates a slug from the recipe name.
+- Slugs are converted to lowercase and use hyphens.
+- If a slug already exists, the backend adds a numeric suffix to ensure uniqueness.
+
+**Example response:**
+```json
+{
+  "slug": "nasi-goreng",
+  "name": "Nasi Goreng",
+  "region": "Indonesia",
+  "tags": ["daerah"],
+  "emoji": "🍚",
+  "description": "Nasi goreng khas Indonesia",
+  "gradientFrom": "#ffffff",
+  "gradientTo": "#eeeeee",
+  "ingredients": ["Nasi", "Telur"],
+  "steps": ["Siapkan bahan", "Masak nasi goreng"],
+  "ownerId": 1
+}
+```
+
+**Status:** `201 Created`
+
+#### PATCH /api/foods/{slug}
+
+Update an existing recipe using its slug.
+
+Only the fields included in the request body are updated.
+
+Only the recipe owner or an `ADMIN` can update the recipe. Recipes without an owner (seed data) can only be updated by an `ADMIN`.
+
+Returns `403 Forbidden` if the user is neither the owner nor an `ADMIN`, and `404 Not Found` if the recipe does not exist.
+
+#### DELETE /api/foods/{slug}
+
+Delete an existing recipe using its slug.
+
+Only the recipe owner or an `ADMIN` can delete the recipe. Recipes without an owner (seed data) can only be deleted by an `ADMIN`.
+
+**Status:** `204 No Content`
+
+Returns `403 Forbidden` if the user is neither the owner nor an `ADMIN`, and `404 Not Found` if the recipe does not exist.
+
+### Authorization
+
+**Query parameters:**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `tag` | string, optional | Filter berdasarkan tag. Nilai `all` tidak menerapkan filter |
+| `q` | string, optional | Pencarian berdasarkan nama makanan atau daerah |
+
+**Response:** `200 OK`
+
+Mengembalikan array objek makanan.
+| `GET` | `/api/foods` | List recipes |
+| `GET` | `/api/foods/{slug}` | Get recipe by slug |
+| `POST` | `/api/foods` | Create recipe |
+| `PATCH` | `/api/foods/{slug}` | Update recipe |
+| `DELETE` | `/api/foods/{slug}` | Delete recipe |
+
+Only `KREATOR` and `ADMIN` can create, update, and delete recipes. In addition, update and delete are limited to the recipe owner or an `ADMIN`.
+
+**Authorization error responses:**
+- `401 Unauthorized`: Missing, invalid, expired, or suspended-account token.
+- `403 Forbidden`: Authenticated user does not have the required role, or is not the owner of the recipe (and is not an `ADMIN`).
+- `404 Not Found`: Recipe with the specified slug does not exist.
+
+
+### GET /api/foods/{slug}
+
+Mengambil detail makanan berdasarkan slug.
+
+**Response:** `200 OK`
+
+Mengembalikan objek makanan.
+
+**Error:** `404 Not Found` jika makanan tidak ditemukan.
+
+### POST /api/foods
+
+Membuat data makanan baru.
+
+**Authentication:** Bearer token dengan role `KREATOR` atau `ADMIN`.
+
+**Request body:**
+
+```json
+{
+  "name": "Rendang",
+  "region": "Sumatera Barat",
+  "tags": ["daerah"],
+  "emoji": "🍛",
+  "description": "Masakan khas Sumatera Barat",
+  "gradientFrom": "#7C2D12",
+  "gradientTo": "#EA580C",
+  "ingredients": ["Daging sapi", "Santan"],
+  "steps": ["Siapkan bahan", "Masak hingga matang"]
+}
+```
+
+**Response:** `201 Created`
+
+Mengembalikan objek makanan yang berhasil dibuat.
+
+Slug dibuat otomatis dari nama dan dibuat unik oleh service jika terjadi konflik. Field `slug` pada request body diabaikan.
+
+Pemilik resep (`ownerId`) diambil dari token pengguna yang login. Nilai `owner_id` atau `ownerId` pada request body diabaikan.
+
+### PATCH /api/foods/{slug}
+
+Memperbarui data makanan berdasarkan slug.
+
+**Authentication:** Bearer token dengan role `KREATOR` atau `ADMIN`.
+
+**Request body:** Field yang ingin diperbarui dapat dikirim secara parsial.
+
+**Response:** `200 OK`
+
+Mengembalikan objek makanan setelah diperbarui.
+
+Hanya pemilik resep atau `ADMIN` yang dapat memperbarui. Resep tanpa pemilik (data seed) hanya dapat diperbarui oleh `ADMIN`.
+
+**Error:**
+
+- `403 Forbidden`: Pengguna bukan pemilik resep dan bukan `ADMIN`.
+- `404 Not Found`: Makanan tidak ditemukan.
+
+### DELETE /api/foods/{slug}
+
+Menghapus data makanan berdasarkan slug.
+
+**Authentication:** Bearer token dengan role `KREATOR` atau `ADMIN`.
+
+Hanya pemilik resep atau `ADMIN` yang dapat menghapus. Resep tanpa pemilik (data seed) hanya dapat dihapus oleh `ADMIN`.
+
+**Response:** `204 No Content`
+
+**Error:**
+
+- `403 Forbidden`: Pengguna bukan pemilik resep dan bukan `ADMIN`.
+- `404 Not Found`: Makanan tidak ditemukan.
+
+### Food Object
+
+| Field | Type |
+|---|---|
+| `slug` | string |
+| `name` | string |
+| `region` | string |
+| `tags` | array of string |
+| `emoji` | string |
+| `description` | string |
+| `gradientFrom` | string |
+| `gradientTo` | string |
+| `ingredients` | array of string |
+| `steps` | array of string |
+| `ownerId` | integer atau null |
+
+Tag yang didukung: `viral`, `daerah`, dan `western`.
+
+## Vision / Food Recognition
+
+### POST /api/vision/recognize
+
+Mengenali makanan berdasarkan gambar yang diunggah.
+
+**Content-Type:** `multipart/form-data`
+
+**Request field:**
+
+| Field | Type | Description |
+|---|---|---|
+| `image` | file | Gambar makanan yang akan dikenali |
+
+Endpoint dapat digunakan oleh pengguna yang login maupun guest.
+
+**Guest authentication:**
+
+Guest harus mengirim header `X-Guest-Id` yang valid. Guest scan quota akan diperiksa sebelum proses recognition.
+
+Pengguna yang sudah login tidak menggunakan kuota guest.
+
+**Response:** `200 OK`
+
+Contoh hasil pengenalan:
+
+```json
+{
+  "matched": true,
+  "food": {
+    "slug": "rendang",
+    "name": "Rendang",
+    "region": "Sumatera Barat",
+    "tags": ["daerah"],
+    "emoji": "🍛",
+    "description": "Masakan khas Sumatera Barat",
+    "gradientFrom": "#7C2D12",
+    "gradientTo": "#EA580C",
+    "ingredients": ["Daging sapi", "Santan"],
+    "steps": ["Siapkan bahan", "Masak hingga matang"]
+  },
+  "confidence": 0.95,
+  "candidates": [],
+  "message": "",
+  "guestRemaining": 4
+}
+```
+
+Nilai `guestRemaining` dapat bernilai `null` untuk pengguna yang login.
+
+Jika makanan tidak berhasil dikenali, `matched` bernilai `false` dan `candidates` dapat berisi alternatif hasil pengenalan.
+
+**Possible errors:**
+
+- `400 Bad Request`: File bukan gambar.
+- `401 Unauthorized`: Token yang dikirim tidak valid.
+- `503 Service Unavailable`: Belum ada data resep untuk dicocokkan.
+- `502 Bad Gateway`: Gagal memproses gambar melalui layanan recognition.
+
+Jika proses recognition gagal setelah kuota guest direservasi, kuota akan dikembalikan.
+
+## Guest Scan Quota
+
+### GET /api/guest/scan-quota
+
+Mengambil informasi sisa kuota scan untuk guest.
+
+**Header:**
+
+```http
+X-Guest-Id: <guest-id>
+```
+
+**Response:** `200 OK`
+
+```json
+{
+  "limit": 5,
+  "remaining": 4
+}
+```
+
+Nilai limit mengikuti konfigurasi `GUEST_SCAN_LIMIT`.
+
+## Health Check
+
+### GET /api/health
+
+Memeriksa status backend.
+
+**Response:** `200 OK`
+
+```json
+{
+  "status": "ok"
+}
+```
+
+## Gateway and Error Handling
+
+Gateway menangani:
+
+- CORS configuration.
+- HTTP exception responses.
+- Request validation errors.
+- JWT token authentication.
+- Role-based authorization.
+
+Format error response:
+
+```json
+{
+  "detail": "Error description"
+}
+```
+
+Request validation errors menggunakan HTTP `422 Unprocessable Entity` dengan detail kesalahan validasi.
+
+## User Fields
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Unique user ID |
+| `email` | string | User email |
+| `name` | string | User display name |
+| `role` | string | User role |
+| `is_active` | boolean | Account active status |
+
+Default values:
+
+- `role`: `PENGGUNA`
+- `is_active`: `true`
+
+Password dan hashed password tidak pernah disertakan dalam response pengguna.

@@ -24,7 +24,12 @@ class Food(Base):
     gradient_to = Column(String, nullable=False)
     ingredients = Column(ARRAY(String), nullable=False, default=list)
     steps = Column(ARRAY(String), nullable=False, default=list)
-
+    owner_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     recognition_results = relationship("RecognitionResult", back_populates="food")
 
 class User(Base):
@@ -41,7 +46,8 @@ class User(Base):
     email = Column(String, unique=True, index=True, nullable=False)
     name = Column(String, nullable=False)
     hashed_password = Column(String, nullable=False)
-    is_active = Column(Boolean, default=True)
+    role = Column(String, nullable=False, default="PENGGUNA", server_default="PENGGUNA")
+    is_active = Column(Boolean, nullable=False, default=True, server_default="true")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 class RecognitionResult(Base):

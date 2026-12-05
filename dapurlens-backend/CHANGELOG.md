@@ -1,0 +1,55 @@
+# Changelog
+
+Semua perubahan penting pada DapurLens Backend dicatat di sini.
+
+## [Unreleased]
+
+### Added
+- Added modular backend architecture with separate users, recipes, media, and vision modules.
+- Added dedicated router, service, and schema files for each backend module.
+- Added centralized Gateway for CORS configuration and error handling.
+- Added centralized JWT authentication and role-based authorization dependencies.
+- Added image upload metadata schema and image validation service.
+- Added API documentation for modular architecture, authentication, recipes, vision, guest quota, and health check.
+- Added pytest as a development dependency.
+- Added unit tests for environment configuration, user roles, account status, and authentication.
+- Added nullable `owner_id` column to `foods` with migration `002_add_food_owner_id.sql`.
+- Added `ownerId` field to the recipe response.
+
+### Changed
+- Refactored authentication and authorization logic into the Gateway.
+- Refactored user registration and login into the Users module.
+- Refactored food management operations into the Recipes module.
+- Refactored image recognition into the Vision module.
+- Moved image upload validation and reading into the Media service.
+- Centralized CORS and HTTP validation error handling.
+- Updated existing authentication tests to target the Users service.
+- Login now rejects suspended accounts with HTTP 401.
+- Token authentication rejects tokens belonging to suspended accounts with HTTP 401.
+- Restricted food creation, update, and deletion to `KREATOR` and `ADMIN` roles.
+- Preserved existing API endpoint paths and response contracts.
+- Recipe creation now sets `owner_id` from the authenticated user's token; any `owner_id` in the request body is ignored.
+- Recipe update and deletion now require the recipe owner or an `ADMIN`; other users receive HTTP 403.
+- Recipes without an owner (seed data) can only be updated or deleted by `ADMIN`.
+- Made `slug` optional in the recipe creation payload because it is generated from the name.
+
+### Fixed
+- Recipe detail page now shows a single Edit button, and Edit/Delete are visible only to the recipe owner and `ADMIN`; guests and other users no longer see them (#12).
+
+### Security
+- Documented the use of environment variables for `DATABASE_URL` and `SECRET_KEY`.
+- Documented application behavior when required configuration is missing.
+- Documented `.env` and `.env.example` usage and exclusion of `.env` from Git.
+- Enforced database default and NOT NULL constraint on the existing `is_active` column.
+
+### Testing
+- Added unit tests for missing environment configuration.
+- Added API tests for user roles, account status, and authentication responses.
+- Added tests for role-based access control and suspended-account authentication.
+- Added tests for recipe ownership on create, update, and delete.
+
+### Documentation
+- Added installation, environment configuration, API execution, and testing guides.
+- Updated API documentation with authentication and role-based access rules.
+- Updated API documentation to describe the modular backend architecture.
+- Documented recipe ownership rules and the `owner_id` migration.
