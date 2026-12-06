@@ -18,6 +18,7 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Added `POST /api/food-detections` to detect food from a previously uploaded image (`image_id`), requiring login, and to store the result in `food_detections` and `detection_candidates` (#23).
 - Added `image_id` field to the `POST /api/images` response.
 - Added unit tests for the image upload and food detection endpoints.
+- Added unit tests validating the regional recipe Excel data (at least 30 valid recipes, complete ingredients and steps, unique slugs) (#24).
 
 ### Changed
 - Refactored authentication and authorization logic into the Gateway.
@@ -37,6 +38,7 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Made `slug` optional in the recipe creation payload because it is generated from the name.
 - Split the recognition flow in the Vision service into `analyze_image` (analysis only) and history saving, so upload and detection can run as separate steps.
 - Kept `POST /api/vision/recognize` unchanged for guest and logged-in users.
+- Moved the default recipe emoji in the import script to an escaped constant to prevent encoding corruption (#24).
 
 ### Fixed
 - Recipe detail page now shows a single Edit button, and Edit/Delete are visible only to the recipe owner and `ADMIN`; guests and other users no longer see them (#12).
