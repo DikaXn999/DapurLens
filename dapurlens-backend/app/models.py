@@ -40,6 +40,13 @@ class User(Base):
     )
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
+    images = relationship("Image", back_populates="uploader", passive_deletes=True)
+    food_detections = relationship(
+        "FoodDetection",
+        back_populates="user",
+        passive_deletes=True,
+    )
+
 
 class Recipe(Base):
     """Model utama resep."""
@@ -88,7 +95,6 @@ class Recipe(Base):
         order_by="RecipeStep.step_number",
     )
 
-    # Kompatibilitas dengan kode lama yang menggunakan list[str].
     ingredients = association_proxy(
         "ingredient_items",
         "item_text",
@@ -101,13 +107,20 @@ class Recipe(Base):
         creator=lambda value: RecipeStep(instruction=value),
     )
 
-    recognition_results = relationship(
-        "RecognitionResult",
-        back_populates="food",
+    best_food_detections = relationship(
+        "FoodDetection",
+        back_populates="best_recipe",
+        foreign_keys="FoodDetection.best_recipe_id",
+        passive_deletes=True,
+    )
+
+    detection_candidates = relationship(
+        "DetectionCandidate",
+        back_populates="recipe",
+        passive_deletes=True,
     )
 
 
-# Alias agar kode lama yang mengimpor Food tetap berfungsi.
 Food = Recipe
 
 
@@ -147,42 +160,97 @@ class RecipeStep(Base):
     recipe = relationship("Recipe", back_populates="recipe_steps")
 
 
-class RecognitionResult(Base):
-    """Hasil pengenalan makanan."""
+class Image(Base):
+    """Metadata foto yang diunggah pengguna."""
 
-    __tablename__ = "recognition_results"
+    __tablename__ = "images"
 
     id = Column(Integer, primary_key=True, index=True)
-    food_id = Column(Integer, ForeignKey("recipes.id"), nullable=True)
+    uploader_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    storage_key = Column(String, nullable=False, unique=True)
+    original_filename = Column(String, nullable=True)
+    content_type = Column(String, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    uploader = relationship("User", back_populates="images")
+    food_detections = relationship(
+        "FoodDetection",
+        back_populates="image",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+
+class FoodDetection(Base):
+    """Riwayat hasil pengenalan makanan."""
+
+    __tablename__ = "food_detections"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    image_id = Column(
+        Integer,
+        ForeignKey("images.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    best_recipe_id = Column(
+        Integer,
+        ForeignKey("recipes.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    status = Column(String, nullable=False)
     confidence_score = Column(Float, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-    food = relationship("Recipe", back_populates="recognition_results")
+    user = relationship("User", back_populates="food_detections")
+    image = relationship("Image", back_populates="food_detections")
+    best_recipe = relationship(
+        "Recipe",
+        back_populates="best_food_detections",
+        foreign_keys=[best_recipe_id],
+    )
     candidates = relationship(
-        "RecognitionCandidate",
-        back_populates="recognition_result",
+        "DetectionCandidate",
+        back_populates="detection",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )
 
 
-class RecognitionCandidate(Base):
+class DetectionCandidate(Base):
     """Kandidat alternatif hasil pengenalan makanan."""
 
-    __tablename__ = "recognition_candidates"
+    __tablename__ = "detection_candidates"
 
     id = Column(Integer, primary_key=True, index=True)
-    recognition_result_id = Column(
+    detection_id = Column(
         Integer,
-        ForeignKey("recognition_results.id"),
+        ForeignKey("food_detections.id", ondelete="CASCADE"),
         nullable=False,
+        index=True,
     )
-    food_id = Column(Integer, ForeignKey("recipes.id"), nullable=False)
+    recipe_id = Column(
+        Integer,
+        ForeignKey("recipes.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     confidence_score = Column(Float, nullable=False)
 
-    recognition_result = relationship(
-        "RecognitionResult",
-        back_populates="candidates",
-    )
-    food = relationship("Recipe")
+    detection = relationship("FoodDetection", back_populates="candidates")
+    recipe = relationship("Recipe", back_populates="detection_candidates")
 
 
 class GuestScan(Base):
