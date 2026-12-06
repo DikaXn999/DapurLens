@@ -362,6 +362,7 @@ Mengunggah foto untuk pengguna yang sudah login.
 | Field | Type | Description |
 |---|---|---|
 | `id` | integer | ID foto |
+| `image_id` | integer | Sama dengan `id`; dipakai sebagai input `POST /api/food-detections` |
 | `uploader_id` | integer | ID pemilik foto |
 | `original_filename` | string atau null | Nama file asli |
 | `content_type` | string | MIME type gambar |
@@ -452,6 +453,83 @@ Jika makanan tidak berhasil dikenali, `matched` bernilai `false` dan `candidates
 - `502 Bad Gateway`: Gagal memproses gambar melalui layanan recognition.
 
 Jika proses recognition gagal setelah kuota guest direservasi, kuota akan dikembalikan.
+
+### POST /api/food-detections
+
+Mendeteksi makanan dari foto yang sudah diunggah lewat `POST /api/images`, lalu menyimpan riwayatnya. Berbeda dari `/api/vision/recognize`, endpoint ini tidak menerima file, hanya `image_id`, sehingga foto tidak diunggah dua kali.
+
+**Authentication:** Bearer Token (wajib login, guest tidak didukung)
+
+**Content-Type:** `application/json`
+
+**Request body:**
+
+| Field | Type | Description |
+|---|---|---|
+| `image_id` | integer | ID foto milik pengguna dari `POST /api/images` |
+
+Contoh alur:
+
+1. `POST /api/images` menghasilkan `image_id`.
+2. `POST /api/food-detections` dengan `{"image_id": <image_id>}`.
+
+**Penyimpanan riwayat:**
+
+- Setiap pemanggilan membuat satu baris baru di `food_detections`.
+- Kandidat resep disimpan ke `detection_candidates`: satu kandidat untuk `MATCHED`, semua kandidat untuk `UNCERTAIN`, dan tidak ada untuk `NOT_RECOGNIZED`.
+- Foto tidak disimpan ulang dan tidak dihapus jika penyimpanan deteksi gagal.
+
+**Response:** `201 Created`
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | ID riwayat deteksi |
+| `image_id` | integer | ID foto yang dianalisis |
+| `status` | string | `MATCHED`, `UNCERTAIN`, atau `NOT_RECOGNIZED` |
+| `confidence` | float | Tingkat keyakinan, 0.0 sampai 1.0 |
+| `best_recipe` | object atau null | Resep terbaik (format Food Object); `null` jika `NOT_RECOGNIZED` |
+| `candidates` | array | Daftar kandidat (`slug`, `name`, `confidence`) |
+| `message` | string | Pesan untuk pengguna |
+
+Contoh respons `MATCHED`:
+
+```json
+{
+  "id": 12,
+  "image_id": 5,
+  "status": "MATCHED",
+  "confidence": 0.95,
+  "best_recipe": {
+    "slug": "rendang",
+    "name": "Rendang",
+    "region": "Sumatera Barat",
+    "tags": ["daerah"],
+    "emoji": "🍛",
+    "description": "Masakan khas Sumatera Barat",
+    "gradientFrom": "#7C2D12",
+    "gradientTo": "#EA580C",
+    "ingredients": ["Daging sapi", "Santan"],
+    "steps": ["Siapkan bahan", "Masak hingga matang"]
+  },
+  "candidates": [
+    { "slug": "rendang", "name": "Rendang", "confidence": 0.95 }
+  ],
+  "message": "Makanan berhasil dikenali!"
+}
+```
+
+Aturan status:
+
+- `MATCHED`: keyakinan >= 0.6. `candidates` berisi satu resep terbaik.
+- `UNCERTAIN`: keyakinan 0.3 sampai di bawah 0.6. `candidates` berisi maksimal 3 alternatif.
+- `NOT_RECOGNIZED`: keyakinan di bawah 0.3 atau tidak ada resep yang cocok. `best_recipe` bernilai `null` dan `candidates` kosong.
+
+**Possible errors:**
+- `401 Unauthorized`: Pengguna belum login atau token tidak valid.
+- `404 Not Found`: Foto tidak ditemukan atau bukan milik pengguna.
+- `422 Unprocessable Entity`: `image_id` tidak ada atau bukan integer.
+- `502 Bad Gateway`: Gagal memproses gambar, coba lagi.
+- `503 Service Unavailable`: Belum ada data resep di database untuk dicocokkan.
 
 ## Guest Scan Quota
 
