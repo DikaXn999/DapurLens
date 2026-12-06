@@ -16,6 +16,25 @@ from ..media.service import validate_image_upload, read_image_upload
 from . import service
 from .schemas import RecognitionOut
 
+from ...gateway.dependencies import get_current_user, get_optional_user
+from .schemas import FoodDetectionCreate, FoodDetectionOut, RecognitionOut
+
+detections_router = APIRouter(prefix="/api/food-detections", tags=["Vision"])
+
+
+@detections_router.post("", response_model=FoodDetectionOut, status_code=201)
+async def create_food_detection(
+    payload: FoodDetectionCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Mendeteksi makanan dari foto yang sudah diunggah dan menyimpan riwayat."""
+
+    return await service.run_food_detection(
+        image_id=payload.image_id,
+        user_id=user.id,
+        db=db,
+    )
 
 router = APIRouter(prefix="/api/vision", tags=["Vision"])
 

@@ -15,6 +15,9 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Added unit tests for environment configuration, user roles, account status, and authentication.
 - Added nullable `owner_id` column to `foods` with migration `002_add_food_owner_id.sql`.
 - Added `ownerId` field to the recipe response.
+- Added `POST /api/food-detections` to detect food from a previously uploaded image (`image_id`), requiring login, and to store the result in `food_detections` and `detection_candidates` (#23).
+- Added `image_id` field to the `POST /api/images` response.
+- Added unit tests for the image upload and food detection endpoints.
 
 ### Changed
 - Refactored authentication and authorization logic into the Gateway.
@@ -32,6 +35,8 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Recipe update and deletion now require the recipe owner or an `ADMIN`; other users receive HTTP 403.
 - Recipes without an owner (seed data) can only be updated or deleted by `ADMIN`.
 - Made `slug` optional in the recipe creation payload because it is generated from the name.
+- Split the recognition flow in the Vision service into `analyze_image` (analysis only) and history saving, so upload and detection can run as separate steps.
+- Kept `POST /api/vision/recognize` unchanged for guest and logged-in users.
 
 ### Fixed
 - Recipe detail page now shows a single Edit button, and Edit/Delete are visible only to the recipe owner and `ADMIN`; guests and other users no longer see them (#12).

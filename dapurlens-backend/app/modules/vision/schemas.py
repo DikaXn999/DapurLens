@@ -19,3 +19,16 @@ class RecognitionOut(BaseModel):
     candidates: list[RecognitionCandidateOut] = Field(default_factory=list)
     message: str = ""
     guestRemaining: Optional[int] = None
+
+class FoodDetectionCreate(BaseModel):
+    image_id: int
+
+
+class FoodDetectionOut(BaseModel):
+    id: int
+    image_id: int
+    status: Literal["MATCHED", "UNCERTAIN", "NOT_RECOGNIZED"]
+    confidence: float = 0.0
+    best_recipe: Optional[FoodOut] = None
+    candidates: list[RecognitionCandidateOut] = Field(default_factory=list)
+    message: str = ""
