@@ -129,6 +129,18 @@ async def analyze_image(
             known_foods,
         )
     except Exception as exc:
+        error_code = getattr(exc, "code", None)
+
+        if error_code == 429:
+            print("[vision] Kuota Gemini habis (429).")
+            raise HTTPException(
+                status_code=429,
+                detail=(
+                    "Kuota pemindaian AI sedang habis. "
+                    "Silakan coba lagi nanti."
+                ),
+            ) from exc
+
         print(f"[vision] Gagal memanggil API recognition: {exc}")
         raise HTTPException(
             status_code=502,
