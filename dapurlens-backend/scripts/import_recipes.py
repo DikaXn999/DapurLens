@@ -9,12 +9,12 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND_DIR))
 
 from app.database import Base, SessionLocal, engine
-from app.models import Recipe, Ingredient, RecipeStep
+from app.models import Ingredient, Recipe, RecipeStep
 from app.utils import slugify
-
 
 EXCEL_PATH = BACKEND_DIR.parent / "DapurLens_50_Resep_Khas-Daerah.xlsx"
 SHEET_NAME = "Data Resep"
+DEFAULT_EMOJI = "\U0001F37D\uFE0F"
 
 GRADIENTS = [
     ("#DCEBD8", "#B7D8AE"),
@@ -223,7 +223,7 @@ def import_recipes(excel_path, commit=False):
         seen_slugs = {
             slug
             for (slug,) in db.query(Recipe.slug).all()
-}
+        }
 
         for item in valid_rows:
             row = item["data"]
@@ -257,7 +257,7 @@ def import_recipes(excel_path, commit=False):
                     tags=build_tags(row),
                     emoji=(
                         clean_text(row["Emoji (opsional)"])
-                        or "🍽️"
+                        or DEFAULT_EMOJI
                     ),
                     description=clean_text(row["Deskripsi Singkat"]),
                     gradient_from=gradient_from,
@@ -268,21 +268,21 @@ def import_recipes(excel_path, commit=False):
                     ingredient_items=[
                         Ingredient(
                             item_text=value,
-                                sort_order=index
+                            sort_order=index,
                         )
-                            for index, value in enumerate(
-                                split_lines(row["Bahan-bahan"]),
-                                start=1
+                        for index, value in enumerate(
+                            split_lines(row["Bahan-bahan"]),
+                            start=1,
                         )
                     ],
                     recipe_steps=[
                         RecipeStep(
                             instruction=value,
-                            step_number=index
+                            step_number=index,
                         )
                         for index, value in enumerate(
                             split_lines(row["Langkah Memasak"]),
-                            start=1
+                            start=1,
                         )
                     ],
                 )
