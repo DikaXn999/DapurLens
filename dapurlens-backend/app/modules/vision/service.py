@@ -1,4 +1,3 @@
-
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
@@ -11,7 +10,11 @@ from ...models import (
 from ...vision import recognize_food
 from ..media.service import MediaService
 from ..recipes.service import to_food_out
-from .schemas import RecognitionOut
+from .schemas import (
+    FoodDetectionOut,
+    RecognitionCandidateOut,
+    RecognitionOut,
+)
 
 
 MATCH_THRESHOLD = 0.6
@@ -99,13 +102,13 @@ def save_detection_history(
         raise
 
 
-async def run_recognition(
+async def analyze_image(
     image_bytes: bytes,
     content_type: str,
     db: Session,
-    user_id: int | None = None,
-    original_filename: str | None = None,
-) -> RecognitionOut:
+) -> tuple[RecognitionOut, Recipe | None, dict]:
+    """Menganalisis foto tanpa menyimpan apa pun ke database."""
+
     foods = db.query(Recipe).all()
 
     known_foods = [
@@ -222,6 +225,22 @@ async def run_recognition(
             ),
         )
 
+    return recognition, best_food, foods_by_slug
+
+
+async def run_recognition(
+    image_bytes: bytes,
+    content_type: str,
+    db: Session,
+    user_id: int | None = None,
+    original_filename: str | None = None,
+) -> RecognitionOut:
+    """Dipakai /api/vision/recognize. Perilakunya sama seperti sebelumnya."""
+
+    recognition, best_food, foods_by_slug = await analyze_image(
+        image_bytes, content_type, db
+    )
+
     # Riwayat hanya disimpan untuk pengguna yang sudah login.
     if user_id is not None:
         save_detection_history(
@@ -236,3 +255,112 @@ async def run_recognition(
         )
 
     return recognition
+
+
+def save_detection_for_image(
+    image_id: int,
+    user_id: int,
+    best_food: Recipe | None,
+    recognition: RecognitionOut,
+    foods_by_slug: dict,
+    db: Session,
+) -> FoodDetection:
+    """Menyimpan riwayat deteksi untuk foto yang SUDAH tersimpan.
+
+    Berbeda dari save_detection_history: foto tidak disimpan ulang dan
+    tidak dihapus jika penyimpanan deteksi gagal.
+    """
+
+    try:
+        detection = FoodDetection(
+            user_id=user_id,
+            image_id=image_id,
+            best_recipe_id=best_food.id if best_food else None,
+            status=recognition.status,
+            confidence_score=recognition.confidence,
+        )
+        db.add(detection)
+        db.flush()
+
+        if recognition.status == "MATCHED" and best_food:
+            db.add(
+                DetectionCandidate(
+                    detection_id=detection.id,
+                    recipe_id=best_food.id,
+                    confidence_score=recognition.confidence,
+                )
+            )
+        elif recognition.status == "UNCERTAIN":
+            for candidate in recognition.candidates:
+                recipe = foods_by_slug.get(candidate.slug)
+                if recipe:
+                    db.add(
+                        DetectionCandidate(
+                            detection_id=detection.id,
+                            recipe_id=recipe.id,
+                            confidence_score=candidate.confidence,
+                        )
+                    )
+
+        db.commit()
+        db.refresh(detection)
+        return detection
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+async def run_food_detection(
+    image_id: int,
+    user_id: int,
+    db: Session,
+) -> FoodDetectionOut:
+    """Mendeteksi makanan dari foto milik pengguna lalu menyimpan riwayatnya."""
+
+    # Melempar 404 jika foto tidak ada atau bukan milik pengguna.
+    image, image_bytes = MediaService().get_image_content_for_owner(
+        image_id=image_id,
+        user_id=user_id,
+        db=db,
+    )
+
+    recognition, best_food, foods_by_slug = await analyze_image(
+        image_bytes, image.content_type, db
+    )
+
+    detection = save_detection_for_image(
+        image_id=image.id,
+        user_id=user_id,
+        best_food=best_food,
+        recognition=recognition,
+        foods_by_slug=foods_by_slug,
+        db=db,
+    )
+
+    if recognition.status == "MATCHED" and best_food:
+        candidates = [
+            RecognitionCandidateOut(
+                slug=best_food.slug,
+                name=best_food.name,
+                confidence=recognition.confidence,
+            )
+        ]
+    else:
+        candidates = recognition.candidates
+
+    best_recipe = (
+        to_food_out(best_food)
+        if best_food and recognition.status != "NOT_RECOGNIZED"
+        else None
+    )
+
+    return FoodDetectionOut(
+        id=detection.id,
+        image_id=image.id,
+        status=recognition.status,
+        confidence=recognition.confidence,
+        best_recipe=best_recipe,
+        candidates=candidates,
+        message=recognition.message,
+    )

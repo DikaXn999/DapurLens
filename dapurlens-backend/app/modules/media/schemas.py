@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, computed_field
 
 
 class ImageUploadMetadata(BaseModel):
@@ -17,3 +17,8 @@ class ImageOut(BaseModel):
     original_filename: Optional[str] = None
     content_type: str
     created_at: datetime
+
+    @computed_field
+    @property
+    def image_id(self) -> int:
+        return self.id
