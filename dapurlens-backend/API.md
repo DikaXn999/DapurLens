@@ -336,14 +336,26 @@ Hanya pemilik resep atau `ADMIN` yang dapat menghapus. Resep tanpa pemilik (data
 
 Tag yang didukung: `viral`, `daerah`, dan `western`.
 
+
 ## Media / Image Storage
 
 Foto disimpan melalui `StorageAdapter` dengan implementasi penyimpanan lokal.
 
-Format gambar yang didukung:
+**Format gambar yang didukung:**
+
 - JPEG (`image/jpeg`)
 - PNG (`image/png`)
 - WebP (`image/webp`)
+
+**Aturan validasi berkas:**
+
+| Validation | Rule |
+|---|---|
+| Format file | Hanya JPEG, PNG, dan WebP |
+| Ukuran maksimal | 5 MB (5 MiB / 5.242.880 bytes) |
+| File kosong | Tidak diperbolehkan |
+
+File dengan format yang tidak didukung, ukuran melebihi batas, atau file kosong akan ditolak dengan HTTP `400 Bad Request`.
 
 ### POST /api/images
 
@@ -356,6 +368,12 @@ Mengunggah foto untuk pengguna yang sudah login.
 | Field | Type | Description |
 |---|---|---|
 | `image` | file | Foto yang akan diunggah |
+
+**Validasi request:**
+
+- Format file harus JPEG, PNG, atau WebP.
+- Ukuran file maksimal 5 MB.
+- File tidak boleh kosong.
 
 **Response:** `201 Created`
 
@@ -370,6 +388,12 @@ Mengunggah foto untuk pengguna yang sudah login.
 
 `storage_key` tidak ditampilkan dalam response.
 
+**Possible errors:**
+
+- `400 Bad Request`: Format gambar tidak didukung, ukuran melebihi 5 MB, atau file kosong.
+- `401 Unauthorized`: Pengguna belum login atau token tidak valid.
+- `404 Not Found`: Foto tidak ditemukan atau bukan milik pengguna.
+
 ### GET /api/images/{image_id}
 
 Mengambil file foto berdasarkan ID.
@@ -383,6 +407,7 @@ Foto hanya dapat diakses oleh pengguna yang mengunggahnya.
 Mengembalikan data gambar sesuai MIME type aslinya.
 
 **Possible errors:**
+
 - `401 Unauthorized`: Pengguna belum login atau token tidak valid.
 - `404 Not Found`: Foto tidak ditemukan atau bukan milik pengguna.
 
@@ -401,6 +426,25 @@ Mengenali makanan berdasarkan gambar yang diunggah.
 | `image` | file | Gambar makanan yang akan dikenali |
 
 Endpoint dapat digunakan oleh pengguna yang login maupun guest.
+
+
+**Validasi berkas:**
+
+Endpoint ini menggunakan aturan validasi gambar yang sama dengan `/api/images`:
+
+- Format yang didukung: JPEG, PNG, dan WebP.
+- Ukuran maksimal: 5 MB (5 MiB / 5.242.880 bytes).
+- File kosong tidak diperbolehkan.
+
+Berkas yang tidak memenuhi ketentuan ditolak dengan HTTP `400 Bad Request`.
+
+**Possible errors:**
+
+- `400 Bad Request`: Format gambar tidak didukung, ukuran melebihi 5 MB, atau file kosong.
+- `401 Unauthorized`: Token yang dikirim tidak valid.
+- `429 Too Many Requests`: Kuota guest habis.
+- `502 Bad Gateway`: Gagal memproses gambar melalui layanan recognition.
+- `503 Service Unavailable`: Belum ada data resep untuk dicocokkan.
 
 **Guest authentication:**
 
