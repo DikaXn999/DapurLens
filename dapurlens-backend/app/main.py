@@ -13,6 +13,7 @@ from .guest_quota import (
 from .modules.media.router import router as media_router
 from .modules.recipes.router import router as recipes_router
 from .modules.users.router import router as users_router
+from .modules.vision.router import detections_router
 from .modules.vision.router import router as vision_router
 
 
@@ -26,6 +27,7 @@ app.include_router(users_router)
 app.include_router(recipes_router)
 app.include_router(media_router)
 app.include_router(vision_router)
+app.include_router(detections_router)
 
 
 @app.get("/api/health")

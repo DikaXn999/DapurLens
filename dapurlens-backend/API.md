@@ -1,3 +1,4 @@
+
 # DapurLens API Documentation
 
 Dokumentasi endpoint backend DapurLens.
@@ -227,6 +228,9 @@ Returns `403 Forbidden` if the user is neither the owner nor an `ADMIN`, and `40
 **Response:** `200 OK`
 
 Mengembalikan array objek makanan.
+
+| Method | Endpoint | Description |
+|---|---|---|
 | `GET` | `/api/foods` | List recipes |
 | `GET` | `/api/foods/{slug}` | Get recipe by slug |
 | `POST` | `/api/foods` | Create recipe |
@@ -239,7 +243,6 @@ Only `KREATOR` and `ADMIN` can create, update, and delete recipes. In addition, 
 - `401 Unauthorized`: Missing, invalid, expired, or suspended-account token.
 - `403 Forbidden`: Authenticated user does not have the required role, or is not the owner of the recipe (and is not an `ADMIN`).
 - `404 Not Found`: Recipe with the specified slug does not exist.
-
 
 ### GET /api/foods/{slug}
 
@@ -333,6 +336,56 @@ Hanya pemilik resep atau `ADMIN` yang dapat menghapus. Resep tanpa pemilik (data
 
 Tag yang didukung: `viral`, `daerah`, dan `western`.
 
+## Media / Image Storage
+
+Foto disimpan melalui `StorageAdapter` dengan implementasi penyimpanan lokal.
+
+Format gambar yang didukung:
+- JPEG (`image/jpeg`)
+- PNG (`image/png`)
+- WebP (`image/webp`)
+
+### POST /api/images
+
+Mengunggah foto untuk pengguna yang sudah login.
+
+**Authentication:** Bearer Token
+
+**Content-Type:** `multipart/form-data`
+
+| Field | Type | Description |
+|---|---|---|
+| `image` | file | Foto yang akan diunggah |
+
+**Response:** `201 Created`
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | ID foto |
+| `image_id` | integer | Sama dengan `id`; dipakai sebagai input `POST /api/food-detections` |
+| `uploader_id` | integer | ID pemilik foto |
+| `original_filename` | string atau null | Nama file asli |
+| `content_type` | string | MIME type gambar |
+| `created_at` | datetime | Waktu unggah |
+
+`storage_key` tidak ditampilkan dalam response.
+
+### GET /api/images/{image_id}
+
+Mengambil file foto berdasarkan ID.
+
+**Authentication:** Bearer Token
+
+Foto hanya dapat diakses oleh pengguna yang mengunggahnya.
+
+**Response:** `200 OK`
+
+Mengembalikan data gambar sesuai MIME type aslinya.
+
+**Possible errors:**
+- `401 Unauthorized`: Pengguna belum login atau token tidak valid.
+- `404 Not Found`: Foto tidak ditemukan atau bukan milik pengguna.
+
 ## Vision / Food Recognition
 
 ### POST /api/vision/recognize
@@ -354,6 +407,13 @@ Endpoint dapat digunakan oleh pengguna yang login maupun guest.
 Guest harus mengirim header `X-Guest-Id` yang valid. Guest scan quota akan diperiksa sebelum proses recognition.
 
 Pengguna yang sudah login tidak menggunakan kuota guest.
+
+**Penyimpanan riwayat deteksi:**
+
+- Pengguna yang login: foto disimpan ke tabel `images`, hasil pengenalan disimpan ke `food_detections`, dan kandidat resep disimpan ke `detection_candidates`.
+- Guest: hasil pengenalan tidak disimpan sebagai riwayat karena tidak memiliki akun pengguna.
+- Status deteksi: `MATCHED`, `UNCERTAIN`, atau `NOT_RECOGNIZED`.
+- Foto hanya dapat diakses oleh pemiliknya melalui endpoint `/api/images/{image_id}`.
 
 **Response:** `200 OK`
 
@@ -393,6 +453,83 @@ Jika makanan tidak berhasil dikenali, `matched` bernilai `false` dan `candidates
 - `502 Bad Gateway`: Gagal memproses gambar melalui layanan recognition.
 
 Jika proses recognition gagal setelah kuota guest direservasi, kuota akan dikembalikan.
+
+### POST /api/food-detections
+
+Mendeteksi makanan dari foto yang sudah diunggah lewat `POST /api/images`, lalu menyimpan riwayatnya. Berbeda dari `/api/vision/recognize`, endpoint ini tidak menerima file, hanya `image_id`, sehingga foto tidak diunggah dua kali.
+
+**Authentication:** Bearer Token (wajib login, guest tidak didukung)
+
+**Content-Type:** `application/json`
+
+**Request body:**
+
+| Field | Type | Description |
+|---|---|---|
+| `image_id` | integer | ID foto milik pengguna dari `POST /api/images` |
+
+Contoh alur:
+
+1. `POST /api/images` menghasilkan `image_id`.
+2. `POST /api/food-detections` dengan `{"image_id": <image_id>}`.
+
+**Penyimpanan riwayat:**
+
+- Setiap pemanggilan membuat satu baris baru di `food_detections`.
+- Kandidat resep disimpan ke `detection_candidates`: satu kandidat untuk `MATCHED`, semua kandidat untuk `UNCERTAIN`, dan tidak ada untuk `NOT_RECOGNIZED`.
+- Foto tidak disimpan ulang dan tidak dihapus jika penyimpanan deteksi gagal.
+
+**Response:** `201 Created`
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | ID riwayat deteksi |
+| `image_id` | integer | ID foto yang dianalisis |
+| `status` | string | `MATCHED`, `UNCERTAIN`, atau `NOT_RECOGNIZED` |
+| `confidence` | float | Tingkat keyakinan, 0.0 sampai 1.0 |
+| `best_recipe` | object atau null | Resep terbaik (format Food Object); `null` jika `NOT_RECOGNIZED` |
+| `candidates` | array | Daftar kandidat (`slug`, `name`, `confidence`) |
+| `message` | string | Pesan untuk pengguna |
+
+Contoh respons `MATCHED`:
+
+```json
+{
+  "id": 12,
+  "image_id": 5,
+  "status": "MATCHED",
+  "confidence": 0.95,
+  "best_recipe": {
+    "slug": "rendang",
+    "name": "Rendang",
+    "region": "Sumatera Barat",
+    "tags": ["daerah"],
+    "emoji": "🍛",
+    "description": "Masakan khas Sumatera Barat",
+    "gradientFrom": "#7C2D12",
+    "gradientTo": "#EA580C",
+    "ingredients": ["Daging sapi", "Santan"],
+    "steps": ["Siapkan bahan", "Masak hingga matang"]
+  },
+  "candidates": [
+    { "slug": "rendang", "name": "Rendang", "confidence": 0.95 }
+  ],
+  "message": "Makanan berhasil dikenali!"
+}
+```
+
+Aturan status:
+
+- `MATCHED`: keyakinan >= 0.6. `candidates` berisi satu resep terbaik.
+- `UNCERTAIN`: keyakinan 0.3 sampai di bawah 0.6. `candidates` berisi maksimal 3 alternatif.
+- `NOT_RECOGNIZED`: keyakinan di bawah 0.3 atau tidak ada resep yang cocok. `best_recipe` bernilai `null` dan `candidates` kosong.
+
+**Possible errors:**
+- `401 Unauthorized`: Pengguna belum login atau token tidak valid.
+- `404 Not Found`: Foto tidak ditemukan atau bukan milik pengguna.
+- `422 Unprocessable Entity`: `image_id` tidak ada atau bukan integer.
+- `502 Bad Gateway`: Gagal memproses gambar, coba lagi.
+- `503 Service Unavailable`: Belum ada data resep di database untuk dicocokkan.
 
 ## Guest Scan Quota
 

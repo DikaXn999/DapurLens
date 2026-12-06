@@ -4,7 +4,7 @@ Jalankan file ini SEKALI untuk mengisi data awal ke database:
 """
 
 from .database import Base, SessionLocal, engine
-from .models import Food
+from .models import Recipe, Ingredient, RecipeStep
 
 FOODS = [
     dict(
@@ -147,22 +147,57 @@ FOODS = [
 
 
 def run():
-    # create_all membuat semua tabel yang didefinisikan di models.py,
-    # KALAU tabelnya belum ada. Ini bukan pengganti migration tool
-    # (seperti Alembic) untuk production, tapi cukup untuk tahap belajar ini.
+    # Membuat tabel yang belum tersedia.
     Base.metadata.create_all(bind=engine)
 
     db = SessionLocal()
     try:
-        existing = db.query(Food).count()
+        existing = db.query(Recipe).count()
         if existing > 0:
-            print(f"Sudah ada {existing} data, seed dilewati. Hapus tabel dulu kalau mau seed ulang.")
+            print(
+                f"Sudah ada {existing} data, "
+                "seed dilewati. Hapus tabel dulu kalau mau seed ulang."
+            )
             return
 
         for item in FOODS:
-            db.add(Food(**item))
+            data = item.copy()
+
+            # Pisahkan bahan dan langkah dari data utama resep.
+            ingredients = data.pop("ingredients", [])
+            steps = data.pop("steps", [])
+
+            tags = data.get("tags", [])
+
+            recipe = Recipe(
+                **data,
+                is_viral="viral" in tags,
+                is_regional="daerah" in tags,
+                view_count=0,
+                ingredient_items=[
+                    Ingredient(
+                        item_text=value,
+                        sort_order=index
+                    )
+                    for index, value in enumerate(ingredients, start=1)
+                ],
+                recipe_steps=[
+                    RecipeStep(
+                        instruction=value,
+                        step_number=index
+                    )
+                    for index, value in enumerate(steps, start=1)
+                ],
+            )
+
+            db.add(recipe)
+
         db.commit()
-        print(f"Berhasil seed {len(FOODS)} data makanan.")
+        print(f"Berhasil seed {len(FOODS)} data resep.")
+
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 

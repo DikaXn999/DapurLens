@@ -9,12 +9,12 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND_DIR))
 
 from app.database import Base, SessionLocal, engine
-from app.models import Food
+from app.models import Ingredient, Recipe, RecipeStep
 from app.utils import slugify
-
 
 EXCEL_PATH = BACKEND_DIR.parent / "DapurLens_50_Resep_Khas-Daerah.xlsx"
 SHEET_NAME = "Data Resep"
+DEFAULT_EMOJI = "\U0001F37D\uFE0F"
 
 GRADIENTS = [
     ("#DCEBD8", "#B7D8AE"),
@@ -222,7 +222,7 @@ def import_recipes(excel_path, commit=False):
         # Ambil seluruh slug yang sudah ada.
         seen_slugs = {
             slug
-            for (slug,) in db.query(Food.slug).all()
+            for (slug,) in db.query(Recipe.slug).all()
         }
 
         for item in valid_rows:
@@ -250,31 +250,46 @@ def import_recipes(excel_path, commit=False):
                     (item["row"] - 2) % len(GRADIENTS)
                 ]
 
-                food = Food(
+                recipe = Recipe(
                     slug=slug,
                     name=name,
                     region=clean_text(row["Asal Daerah"]),
                     tags=build_tags(row),
                     emoji=(
                         clean_text(row["Emoji (opsional)"])
-                        or "🍽"
+                        or DEFAULT_EMOJI
                     ),
-                    description=clean_text(
-                        row["Deskripsi Singkat"]
-                    ),
+                    description=clean_text(row["Deskripsi Singkat"]),
                     gradient_from=gradient_from,
                     gradient_to=gradient_to,
-                    ingredients=split_lines(
-                        row["Bahan-bahan"]
-                    ),
-                    steps=split_lines(
-                        row["Langkah Memasak"]
-                    ),
+                    is_viral=is_yes(row["Viral?"]),
+                    is_regional=is_yes(row["Khas Daerah?"]),
+                    view_count=0,
+                    ingredient_items=[
+                        Ingredient(
+                            item_text=value,
+                            sort_order=index,
+                        )
+                        for index, value in enumerate(
+                            split_lines(row["Bahan-bahan"]),
+                            start=1,
+                        )
+                    ],
+                    recipe_steps=[
+                        RecipeStep(
+                            instruction=value,
+                            step_number=index,
+                        )
+                        for index, value in enumerate(
+                            split_lines(row["Langkah Memasak"]),
+                            start=1,
+                        )
+                    ],
                 )
 
                 # Savepoint untuk setiap resep.
                 with db.begin_nested():
-                    db.add(food)
+                    db.add(recipe)
                     db.flush()
 
                 seen_slugs.add(slug)

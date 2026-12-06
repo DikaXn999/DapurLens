@@ -1,17 +1,57 @@
-from sqlalchemy import ARRAY, Boolean, Column, DateTime, Float, ForeignKey, Integer, String, func
+
+from sqlalchemy import (
+    ARRAY,
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.orm import relationship
+from sqlalchemy.ext.associationproxy import association_proxy
 
 from .database import Base
 
-class Food(Base):
-    """
-    Tabel utama resep. Tags, ingredients, dan steps disimpan sebagai
-    ARRAY(String) — pilihan paling sederhana untuk skala MVP kita
-    (sesuai yang kita diskusikan: array cukup untuk 2 tag tetap,
-    belum perlu tabel relasi many-to-many yang lebih rumit).
-    """
 
-    __tablename__ = "foods"
+class User(Base):
+    """Model pengguna aplikasi."""
+
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    email = Column(String, unique=True, index=True, nullable=False)
+    name = Column(String, nullable=False)
+    hashed_password = Column(String, nullable=False)
+    role = Column(
+        String,
+        nullable=False,
+        default="PENGGUNA",
+        server_default="PENGGUNA",
+    )
+    is_active = Column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default="true",
+    )
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    images = relationship("Image", back_populates="uploader", passive_deletes=True)
+    food_detections = relationship(
+        "FoodDetection",
+        back_populates="user",
+        passive_deletes=True,
+    )
+
+
+class Recipe(Base):
+    """Model utama resep."""
+
+    __tablename__ = "recipes"
 
     id = Column(Integer, primary_key=True, index=True)
     slug = Column(String, unique=True, index=True, nullable=False)
@@ -22,74 +62,206 @@ class Food(Base):
     description = Column(String, nullable=False)
     gradient_from = Column(String, nullable=False)
     gradient_to = Column(String, nullable=False)
-    ingredients = Column(ARRAY(String), nullable=False, default=list)
-    steps = Column(ARRAY(String), nullable=False, default=list)
+
+    is_viral = Column(Boolean, nullable=False, default=False, server_default="false")
+    is_regional = Column(Boolean, nullable=False, default=False, server_default="false")
+    view_count = Column(Integer, nullable=False, default=0, server_default="0")
+
     owner_id = Column(
         Integer,
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
     )
-    recognition_results = relationship("RecognitionResult", back_populates="food")
 
-class User(Base):
-    """
-    Modul Pengguna. Perhatikan: kolom bernama "hashed_password", BUKAN
-    "password" — ini sengaja, supaya siapa pun yang baca kode ini langsung
-    tahu bahwa yang disimpan BUKAN password asli, tapi hasil hash-nya
-    (lihat auth.py). Password asli TIDAK PERNAH disimpan di mana pun.
-    """
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
 
-    __tablename__ = "users"
+    ingredient_items = relationship(
+        "Ingredient",
+        back_populates="recipe",
+        cascade="all, delete-orphan",
+        order_by="Ingredient.sort_order",
+    )
+
+    recipe_steps = relationship(
+        "RecipeStep",
+        back_populates="recipe",
+        cascade="all, delete-orphan",
+        order_by="RecipeStep.step_number",
+    )
+
+    ingredients = association_proxy(
+        "ingredient_items",
+        "item_text",
+        creator=lambda value: Ingredient(item_text=value),
+    )
+
+    steps = association_proxy(
+        "recipe_steps",
+        "instruction",
+        creator=lambda value: RecipeStep(instruction=value),
+    )
+
+    best_food_detections = relationship(
+        "FoodDetection",
+        back_populates="best_recipe",
+        foreign_keys="FoodDetection.best_recipe_id",
+        passive_deletes=True,
+    )
+
+    detection_candidates = relationship(
+        "DetectionCandidate",
+        back_populates="recipe",
+        passive_deletes=True,
+    )
+
+
+Food = Recipe
+
+
+class Ingredient(Base):
+    """Bahan-bahan dalam sebuah resep."""
+
+    __tablename__ = "ingredients"
 
     id = Column(Integer, primary_key=True, index=True)
-    email = Column(String, unique=True, index=True, nullable=False)
-    name = Column(String, nullable=False)
-    hashed_password = Column(String, nullable=False)
-    role = Column(String, nullable=False, default="PENGGUNA", server_default="PENGGUNA")
-    is_active = Column(Boolean, nullable=False, default=True, server_default="true")
+    recipe_id = Column(
+        Integer,
+        ForeignKey("recipes.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    item_text = Column(Text, nullable=False)
+    sort_order = Column(Integer, nullable=False)
+
+    recipe = relationship("Recipe", back_populates="ingredient_items")
+
+
+class RecipeStep(Base):
+    """Langkah-langkah memasak dalam sebuah resep."""
+
+    __tablename__ = "recipe_steps"
+
+    id = Column(Integer, primary_key=True, index=True)
+    recipe_id = Column(
+        Integer,
+        ForeignKey("recipes.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    step_number = Column(Integer, nullable=False)
+    instruction = Column(Text, nullable=False)
+
+    recipe = relationship("Recipe", back_populates="recipe_steps")
+
+
+class Image(Base):
+    """Metadata foto yang diunggah pengguna."""
+
+    __tablename__ = "images"
+
+    id = Column(Integer, primary_key=True, index=True)
+    uploader_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    storage_key = Column(String, nullable=False, unique=True)
+    original_filename = Column(String, nullable=True)
+    content_type = Column(String, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-class RecognitionResult(Base):
-    """
-    Tabel ini BELUM dipakai di increment 1 (belum ada fitur kamera),
-    tapi sudah kita siapkan strukturnya sesuai desain yang kita bahas:
-    satu hasil pemindaian foto bisa punya SATU prediksi utama (food_id + confidence),
-    dan BEBERAPA kandidat alternatif kalau confidence-nya rendah (tabel terpisah
-    di bawah, RecognitionCandidate) — relasi one-to-many.
-    """
+    uploader = relationship("User", back_populates="images")
+    food_detections = relationship(
+        "FoodDetection",
+        back_populates="image",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
-    __tablename__ = "recognition_results"
+
+class FoodDetection(Base):
+    """Riwayat hasil pengenalan makanan."""
+
+    __tablename__ = "food_detections"
 
     id = Column(Integer, primary_key=True, index=True)
-    food_id = Column(Integer, ForeignKey("foods.id"), nullable=True)
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    image_id = Column(
+        Integer,
+        ForeignKey("images.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    best_recipe_id = Column(
+        Integer,
+        ForeignKey("recipes.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    status = Column(String, nullable=False)
     confidence_score = Column(Float, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-    food = relationship("Food", back_populates="recognition_results")
-    candidates = relationship("RecognitionCandidate", back_populates="recognition_result")
+    user = relationship("User", back_populates="food_detections")
+    image = relationship("Image", back_populates="food_detections")
+    best_recipe = relationship(
+        "Recipe",
+        back_populates="best_food_detections",
+        foreign_keys=[best_recipe_id],
+    )
+    candidates = relationship(
+        "DetectionCandidate",
+        back_populates="detection",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
 
-class RecognitionCandidate(Base):
-    """Alternatif kemungkinan makanan kalau confidence prediksi utama rendah."""
+class DetectionCandidate(Base):
+    """Kandidat alternatif hasil pengenalan makanan."""
 
-    __tablename__ = "recognition_candidates"
+    __tablename__ = "detection_candidates"
 
     id = Column(Integer, primary_key=True, index=True)
-    recognition_result_id = Column(Integer, ForeignKey("recognition_results.id"), nullable=False)
-    food_id = Column(Integer, ForeignKey("foods.id"), nullable=False)
+    detection_id = Column(
+        Integer,
+        ForeignKey("food_detections.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    recipe_id = Column(
+        Integer,
+        ForeignKey("recipes.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     confidence_score = Column(Float, nullable=False)
 
-    recognition_result = relationship("RecognitionResult", back_populates="candidates")
+    detection = relationship("FoodDetection", back_populates="candidates")
+    recipe = relationship("Recipe", back_populates="detection_candidates")
+
 
 class GuestScan(Base):
-    """
-    Kuota pindai gratis untuk Guest (FR-13). Satu baris per "guest_id",
-    yaitu id acak yang dibuat browser dan dikirim lewat header X-Guest-Id.
-    """
+    """Kuota pemindaian gratis untuk pengguna Guest."""
 
     __tablename__ = "guest_scans"
 
     guest_id = Column(String, primary_key=True)
     used = Column(Integer, nullable=False, default=0)
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    updated_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
