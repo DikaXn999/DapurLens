@@ -147,6 +147,15 @@ export default function ScanPage() {
           Pindai Makanan
         </h1>
 
+        {user && (
+          <Link
+            href="/riwayat"
+            className="mb-3 inline-block text-xs font-bold text-[#C1272D] underline"
+          >
+            Lihat riwayat pindai
+          </Link>
+        )}
+
         <div className="mb-3 text-sm text-stone-500">
           {!authLoading && !user && quota && (
             <p className="mb-4 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">

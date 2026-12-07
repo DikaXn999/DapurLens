@@ -1,4 +1,5 @@
 import { Food, FoodInput, RecognitionResult } from "@/types/food";
+import { DetectionDetail, DetectionSummary } from "@/types/detection";
 import { AuthResponse, User } from "@/types/user";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -196,4 +197,47 @@ export async function getMe(token: string): Promise<User> {
   });
   if (!res.ok) throw new Error("Token tidak valid");
   return res.json();
+}
+
+// --- Riwayat pindai (wajib login) ---
+
+export async function getDetections(
+  token: string,
+  limit = 20,
+  offset = 0
+): Promise<DetectionSummary[]> {
+  const url = new URL("/api/food-detections", API_URL);
+  url.searchParams.set("limit", String(limit));
+  url.searchParams.set("offset", String(offset));
+
+  const res = await fetch(url.toString(), {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!res.ok) throw await errorFrom(res, "Gagal mengambil riwayat pindai");
+  return res.json();
+}
+
+export async function getDetection(
+  id: number,
+  token: string
+): Promise<DetectionDetail> {
+  const res = await fetch(`${API_URL}/api/food-detections/${id}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!res.ok) throw await errorFrom(res, "Gagal mengambil detail riwayat");
+  return res.json();
+}
+
+// Foto butuh header Authorization, jadi tidak bisa dipasang langsung di <img src>.
+export async function getImageBlob(
+  imageId: number,
+  token: string
+): Promise<Blob> {
+  const res = await fetch(`${API_URL}/api/images/${imageId}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw await errorFrom(res, "Gagal mengambil foto");
+  return res.blob();
 }
