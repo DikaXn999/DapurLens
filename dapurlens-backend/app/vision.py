@@ -43,8 +43,11 @@ Lihat foto yang diberikan, lalu balas dalam format JSON seperti ini:
 }}
 
 Kalau foto itu bukan makanan sama sekali, atau makanannya jelas tidak ada hubungannya dengan daftar di atas, set best_match_slug jadi null dan confidence jadi 0.
-Isi "alternatives" maksimal 3 item, hanya kalau confidence best_match di bawah 0.6 (supaya user punya pilihan lain kalau sistem tidak yakin)."""
-
+Isi "alternatives" maksimal 3 item pada SEMUA kondisi confidence,
+baik tinggi maupun rendah. Setiap alternatif harus menggunakan slug
+yang berbeda dari best_match_slug dan hanya boleh berasal dari daftar
+masakan yang tersedia. Jika tidak ada alternatif yang relevan,
+gunakan array kosong."""
 
 def _build_config() -> types.GenerateContentConfig:
     kwargs = {"response_mime_type": "application/json"}

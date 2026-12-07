@@ -103,7 +103,9 @@ def test_not_recognized_below_30_percent(mock_db, monkeypatch):
     assert result.candidates == []
 
 
-def test_candidates_are_limited_to_three(mock_db, monkeypatch):
+def test_candidates_include_best_match_and_up_to_three_alternatives(
+    mock_db, monkeypatch
+):
     monkeypatch.setattr(
         service,
         "recognize_food",
@@ -124,8 +126,13 @@ def test_candidates_are_limited_to_three(mock_db, monkeypatch):
     )
 
     assert result.status == "UNCERTAIN"
-    assert len(result.candidates) == 3
-
+    assert len(result.candidates) == 4
+    assert result.candidates[0].slug == "arsik"
+    assert [candidate.slug for candidate in result.candidates[1:]] == [
+        "soto",
+        "rendang",
+        "rawon",
+    ]
 
 def test_invalid_best_slug_is_not_recognized(mock_db, monkeypatch):
     monkeypatch.setattr(
