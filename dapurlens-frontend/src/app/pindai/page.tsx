@@ -2,7 +2,12 @@
 
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ApiError, getGuestScanQuota, recognizeFood } from "@/lib/api";
+import {
+  ApiError,
+  getGuestScanQuota,
+  recognizeFood,
+  validateScanFile,
+} from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { RecognitionResult } from "@/types/food";
 
@@ -35,6 +40,22 @@ export default function ScanPage() {
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    const validationError = validateScanFile(file);
+
+    if (validationError) {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+
+      setSelectedFile(null);
+      setPreviewUrl(null);
+      setResult(null);
+      setErrorMsg(validationError);
+      setStatus("error");
+
+      // Memungkinkan pengguna memilih ulang file yang sama.
+      e.target.value = "";
+      return;
+    }
 
     if (previewUrl) URL.revokeObjectURL(previewUrl);
 
@@ -161,10 +182,14 @@ export default function ScanPage() {
               Ketuk untuk ambil/pilih foto
             </span>
 
+            <span className="text-xs text-stone-400">
+              JPEG, PNG, atau WebP • Maksimal 5 MB
+            </span>
+
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               capture="environment"
               onChange={handleFileChange}
               className="hidden"

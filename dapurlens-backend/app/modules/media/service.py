@@ -6,17 +6,19 @@ from ...models import Image
 from .schemas import ImageUploadMetadata
 from .storage import LocalStorageAdapter, StorageAdapter
 
+MAX_IMAGE_SIZE = 5 * 1024 * 1024  # 5 MiB
+
+ALLOWED_IMAGE_TYPES = {
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+}
+
 
 def validate_image_upload(image: UploadFile) -> ImageUploadMetadata:
     """Memvalidasi tipe gambar dan mengambil metadata."""
 
-    allowed_types = {
-        "image/jpeg",
-        "image/png",
-        "image/webp",
-    }
-
-    if image.content_type not in allowed_types:
+    if image.content_type not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(
             status_code=400,
             detail="Format gambar harus JPEG, PNG, atau WebP",
@@ -29,9 +31,23 @@ def validate_image_upload(image: UploadFile) -> ImageUploadMetadata:
 
 
 async def read_image_upload(image: UploadFile) -> bytes:
-    """Membaca isi file gambar."""
+    """Membaca gambar dengan batas ukuran maksimal 5 MiB."""
 
-    return await image.read()
+    image_bytes = await image.read(MAX_IMAGE_SIZE + 1)
+
+    if len(image_bytes) > MAX_IMAGE_SIZE:
+        raise HTTPException(
+            status_code=400,
+            detail="Ukuran gambar maksimal 5 MB",
+        )
+
+    if not image_bytes:
+        raise HTTPException(
+            status_code=400,
+            detail="File gambar tidak boleh kosong",
+        )
+
+    return image_bytes
 
 
 class MediaService:

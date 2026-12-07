@@ -45,6 +45,12 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Recipe detail page now shows a single Edit button, and Edit/Delete are visible only to the recipe owner and `ADMIN`; guests and other users no longer see them (#12).
 - Added explicit HTTP 429 handling with a quota-exhausted message for Gemini vision recognition (#17).
 - Treated empty, blocked, invalid JSON, and non-object Gemini responses as `NOT_RECOGNIZED` (#17).
+- Updated image upload validation to enforce a maximum file size of 5 MB for JPEG, PNG, and WebP images (#18).
+
+### Fixed
+- Recipe detail page now shows a single Edit button, and Edit/Delete are visible only to the recipe owner and `ADMIN`; guests and other users no longer see them (#12).
+- Fixed image upload and food recognition endpoints accepting files larger than the allowed size.
+- Fixed image upload validation to reject empty files and unsupported image formats with HTTP 400 (#18).
 
 ### Security
 - Documented the use of environment variables for `DATABASE_URL` and `SECRET_KEY`.
@@ -58,6 +64,7 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Added tests for role-based access control and suspended-account authentication.
 - Added tests for recipe ownership on create, update, and delete.
 - Added tests for Gemini retry behavior, timeout handling, HTTP 429, blocked responses, invalid JSON, and vision service error mapping (#17).
+- Added unit tests for supported image formats, unsupported formats, maximum file size, oversized files, and empty files (#18).
 
 ### Documentation
 - Added installation, environment configuration, API execution, and testing guides.

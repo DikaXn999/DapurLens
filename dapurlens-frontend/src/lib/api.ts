@@ -16,6 +16,35 @@ export class ApiError extends Error {
   }
 }
 
+// Validasi file pindai
+export const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+
+export const ALLOWED_IMAGE_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const;
+
+export function validateScanFile(file: File): string | null {
+  if (
+    !ALLOWED_IMAGE_TYPES.includes(
+      file.type as (typeof ALLOWED_IMAGE_TYPES)[number]
+    )
+  ) {
+    return "Format gambar harus JPEG, PNG, atau WebP.";
+  }
+
+  if (file.size > MAX_IMAGE_SIZE) {
+    return "Ukuran gambar maksimal 5 MB.";
+  }
+
+  if (file.size === 0) {
+    return "File gambar tidak boleh kosong.";
+  }
+
+  return null;
+}
+
 async function errorFrom(res: Response, fallback: string): Promise<ApiError> {
   const body = await res.json().catch(() => null);
   // Error validasi FastAPI (422) berbentuk array, bukan teks -> pakai fallback.
@@ -51,15 +80,26 @@ export async function getGuestScanQuota(): Promise<{ limit: number; remaining: n
   return res.json();
 }
 
-// token ada  -> user login: tanpa batas pindai.
+// token ada -> user login: tanpa batas pindai.
 // token null -> guest: dibatasi (backend membalas 429 kalau jatah habis).
-export async function recognizeFood(file: File, token: string | null = null): Promise<RecognitionResult> {
+export async function recognizeFood(
+  file: File,
+  token: string | null = null
+): Promise<RecognitionResult> {
+  const validationError = validateScanFile(file);
+
+  if (validationError) {
+    throw new Error(validationError);
+  }
+
   const formData = new FormData();
   formData.append("image", file);
 
   const res = await fetch(`${API_URL}/api/vision/recognize`, {
     method: "POST",
-    headers: token ? { Authorization: `Bearer ${token}` } : { "X-Guest-Id": getGuestId() },
+    headers: token
+      ? { Authorization: `Bearer ${token}` }
+      : { "X-Guest-Id": getGuestId() },
     body: formData,
   });
 
@@ -93,8 +133,6 @@ export async function createFood(input: FoodInput, token: string): Promise<Food>
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      // Format baku header otorisasi: "Bearer <token>" -- ini yang dibaca
-      // OAuth2PasswordBearer di backend (lihat auth.py).
       Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify(input),
