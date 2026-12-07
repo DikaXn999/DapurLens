@@ -45,7 +45,25 @@ Dokumentasi API tersedia di http://127.0.0.1:8000/docs.
 
 ## 4. Pengujian
 
+Pengujian backend menggunakan `pytest`. Pastikan virtual environment aktif dan dependensi dari `requirements-dev.txt` sudah terpasang.
+
+Untuk menjalankan seluruh pengujian secara lokal tanpa PostgreSQL dan Gemini API, gunakan konfigurasi sementara berikut di PowerShell:
+
+    $env:DATABASE_URL = "sqlite://"
+    $env:SECRET_KEY = "ci-test-secret-key"
     python -m pytest -v
+
+Konfigurasi tersebut hanya digunakan untuk kebutuhan pengujian dan tidak menggantikan konfigurasi aplikasi pada `app/.env`.
+
+Pengujian mencakup:
+- Autentikasi, validasi token, role, dan status akun.
+- Kepemilikan resep dan pembatasan akses.
+- Klasifikasi hasil pengenalan makanan berdasarkan confidence threshold.
+- Penanganan error dan validasi upload gambar.
+- Endpoint API dan validasi dataset resep.
+
+GitHub Actions menjalankan pengujian backend secara otomatis pada setiap Pull Request dan push ke branch `main`.
+
 
 ## 5. Import Dataset Resep
 
