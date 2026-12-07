@@ -22,6 +22,9 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Added GitHub Actions workflow to automatically run the existing backend test suite on every Pull Request and push to `main` (#30).
 - Documented existing backend unit and integration test coverage for authentication, recipe ownership, and food recognition classification (#30).
 - Added GitHub Actions workflow to automatically run backend tests on every Pull Request and push to `main` (#30).
+- Added `GET /api/food-detections` to list the authenticated user's detection history, newest first, with `limit` and `offset` (#25).
+- Added `GET /api/food-detections/{detection_id}` to view one detection, restricted to its owner (#25).
+- Added unit tests for the detection history endpoints (#25).
 
 ### Changed
 - Refactored authentication and authorization logic into the Gateway.
