@@ -5,6 +5,8 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 ## [Unreleased]
 
 ### Added
+- Added `GET /api/creators/me/stats` for KREATOR users to retrieve their own recipe count and total recipe views (#27).
+- Added tests for creator statistics and recipe view count behavior (#27).
 - Added modular backend architecture with separate users, recipes, media, and vision modules.
 - Added dedicated router, service, and schema files for each backend module.
 - Added centralized Gateway for CORS configuration and error handling.
@@ -28,6 +30,7 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Added scan history pages (`/riwayat` and `/riwayat/[id]`) in the frontend, with authenticated photo loading (#25).
 
 ### Changed
+- Recipe detail requests now increment the recipe `view_count` and return the updated `viewCount` field (#27).
 - Refactored authentication and authorization logic into the Gateway.
 - Refactored user registration and login into the Users module.
 - Refactored food management operations into the Recipes module.
@@ -66,6 +69,7 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Enforced database default and NOT NULL constraint on the existing `is_active` column.
 
 ### Testing
+- Added tests for recipe view count increments, creator-owned recipe statistics, and creator-only access (#27).
 - Added unit tests for missing environment configuration.
 - Added API tests for user roles, account status, and authentication responses.
 - Added tests for role-based access control and suspended-account authentication.
@@ -76,6 +80,7 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Verified the complete backend test suite with 88 passing tests.
 
 ### Documentation
+- Documented recipe view count and creator statistics endpoints in API.md (#27).
 - Added installation, environment configuration, API execution, and testing guides.
 - Updated API documentation with authentication and role-based access rules.
 - Updated API documentation to describe the modular backend architecture.

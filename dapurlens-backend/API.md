@@ -700,3 +700,39 @@ Cakupan pengujian meliputi:
 Pengujian dijalankan menggunakan `pytest` dan diotomatisasi melalui GitHub Actions pada setiap Pull Request dan push ke branch `main`.
 
 Lihat [README.md](README.md) untuk instruksi menjalankan pengujian secara lokal.
+
+
+## Recipe View Count
+
+Setiap kali detail resep dibuka, nilai `view_count` bertambah satu.
+
+### GET /api/foods/{slug}
+
+Response resep mencakup field tambahan:
+
+| Field | Type | Description |
+|---|---|---|
+| `viewCount` | integer | Jumlah kunjungan detail resep |
+
+## Creator Statistics
+
+### GET /api/creators/me/stats
+
+Mengambil statistik resep milik kreator yang sedang login.
+
+**Authentication:** Bearer Token
+
+**Authorization:** Role `KREATOR` saja.
+
+**Response:** `200 OK`
+
+```json
+{
+  "total_recipes": 2,
+  "total_views": 35
+}
+```
+
+`total_recipes` adalah jumlah resep milik kreator. `total_views` adalah jumlah seluruh kunjungan pada resep miliknya.
+
+**Possible errors:** `401 Unauthorized`, `403 Forbidden`.
