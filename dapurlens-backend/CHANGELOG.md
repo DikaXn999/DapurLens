@@ -39,6 +39,12 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Split the recognition flow in the Vision service into `analyze_image` (analysis only) and history saving, so upload and detection can run as separate steps.
 - Kept `POST /api/vision/recognize` unchanged for guest and logged-in users.
 - Moved the default recipe emoji in the import script to an escaped constant to prevent encoding corruption (#24).
+- Updated Gemini vision recognition to retry timeout and temporary API errors once before returning HTTP 502 (#17).
+
+### Fixed
+- Recipe detail page now shows a single Edit button, and Edit/Delete are visible only to the recipe owner and `ADMIN`; guests and other users no longer see them (#12).
+- Added explicit HTTP 429 handling with a quota-exhausted message for Gemini vision recognition (#17).
+- Treated empty, blocked, invalid JSON, and non-object Gemini responses as `NOT_RECOGNIZED` (#17).
 - Updated image upload validation to enforce a maximum file size of 5 MB for JPEG, PNG, and WebP images (#18).
 
 ### Fixed
@@ -57,6 +63,7 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Added API tests for user roles, account status, and authentication responses.
 - Added tests for role-based access control and suspended-account authentication.
 - Added tests for recipe ownership on create, update, and delete.
+- Added tests for Gemini retry behavior, timeout handling, HTTP 429, blocked responses, invalid JSON, and vision service error mapping (#17).
 - Added unit tests for supported image formats, unsupported formats, maximum file size, oversized files, and empty files (#18).
 
 ### Documentation
@@ -64,3 +71,4 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Updated API documentation with authentication and role-based access rules.
 - Updated API documentation to describe the modular backend architecture.
 - Documented recipe ownership rules and the `owner_id` migration.
+- Updated API documentation with Gemini retry behavior, HTTP 429 quota errors, and recognition fallback handling (#17).

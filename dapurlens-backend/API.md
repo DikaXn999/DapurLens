@@ -493,8 +493,15 @@ Jika makanan tidak berhasil dikenali, `matched` bernilai `false` dan `candidates
 
 - `400 Bad Request`: File bukan gambar.
 - `401 Unauthorized`: Token yang dikirim tidak valid.
+- `429 Too Many Requests`: Kuota pemindaian AI sedang habis. Silakan coba lagi nanti.
 - `503 Service Unavailable`: Belum ada data resep untuk dicocokkan.
-- `502 Bad Gateway`: Gagal memproses gambar melalui layanan recognition.
+- `502 Bad Gateway`: Gagal memproses gambar setelah retry atau karena error lainnya.
+
+**Retry dan fallback recognition:**
+
+- Timeout dan error sementara (`408`, `500`, `502`, `503`, `504`) dicoba ulang maksimal satu kali dengan jeda satu detik.
+- Error `429` tidak dicoba ulang dan diteruskan sebagai HTTP `429`.
+- Respons kosong, terblokir, JSON tidak valid, atau JSON yang bukan object diperlakukan sebagai `NOT_RECOGNIZED`.
 
 Jika proses recognition gagal setelah kuota guest direservasi, kuota akan dikembalikan.
 
@@ -570,6 +577,7 @@ Aturan status:
 
 **Possible errors:**
 - `401 Unauthorized`: Pengguna belum login atau token tidak valid.
+- `429 Too Many Requests`: Kuota pemindaian AI sedang habis. Silakan coba lagi nanti.
 - `404 Not Found`: Foto tidak ditemukan atau bukan milik pengguna.
 - `422 Unprocessable Entity`: `image_id` tidak ada atau bukan integer.
 - `502 Bad Gateway`: Gagal memproses gambar, coba lagi.
