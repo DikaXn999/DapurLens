@@ -19,6 +19,9 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Added `image_id` field to the `POST /api/images` response.
 - Added unit tests for the image upload and food detection endpoints.
 - Added unit tests validating the regional recipe Excel data (at least 30 valid recipes, complete ingredients and steps, unique slugs) (#24).
+- Added GitHub Actions workflow to automatically run the existing backend test suite on every Pull Request and push to `main` (#30).
+- Documented existing backend unit and integration test coverage for authentication, recipe ownership, and food recognition classification (#30).
+- Added GitHub Actions workflow to automatically run backend tests on every Pull Request and push to `main` (#30).
 
 ### Changed
 - Refactored authentication and authorization logic into the Gateway.
@@ -65,6 +68,8 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Added tests for recipe ownership on create, update, and delete.
 - Added tests for Gemini retry behavior, timeout handling, HTTP 429, blocked responses, invalid JSON, and vision service error mapping (#17).
 - Added unit tests for supported image formats, unsupported formats, maximum file size, oversized files, and empty files (#18).
+- Verified existing backend test coverage for authentication, suspended accounts, recipe ownership, and Gemini-mocked food recognition classification thresholds (#30).
+- Verified the complete backend test suite with 88 passing tests.
 
 ### Documentation
 - Added installation, environment configuration, API execution, and testing guides.

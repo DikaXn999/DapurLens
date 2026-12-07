@@ -656,3 +656,20 @@ Default values:
 - `is_active`: `true`
 
 Password dan hashed password tidak pernah disertakan dalam response pengguna.
+
+
+## Testing Coverage
+
+Backend API memiliki unit dan integration tests untuk memvalidasi perilaku endpoint dan business logic.
+
+Cakupan pengujian meliputi:
+
+- **Authentication:** login, validasi token, role-based authorization, akun yang ditangguhkan, dan request tanpa token.
+- **Recipe Ownership:** pembatasan pembuatan, perubahan, dan penghapusan resep berdasarkan kepemilikan pengguna atau role `ADMIN`.
+- **Vision Classification:** klasifikasi status `MATCHED`, `UNCERTAIN`, dan `NOT_RECOGNIZED` berdasarkan confidence threshold yang telah didokumentasikan.
+- **Vision Mocking:** pengujian klasifikasi menggunakan mock Gemini agar tidak memerlukan pemanggilan API eksternal.
+- **API Integration:** validasi response dan HTTP status pada endpoint backend.
+
+Pengujian dijalankan menggunakan `pytest` dan diotomatisasi melalui GitHub Actions pada setiap Pull Request dan push ke branch `main`.
+
+Lihat [README.md](README.md) untuk instruksi menjalankan pengujian secara lokal.
