@@ -19,6 +19,32 @@ from .schemas import RecognitionOut
 from ...gateway.dependencies import get_current_user, get_optional_user
 from .schemas import FoodDetectionCreate, FoodDetectionOut, RecognitionOut
 
+guest_detections_router = APIRouter(
+    prefix="/api/guest/food-detections",
+    tags=["Vision Guest"],
+)
+
+
+@guest_detections_router.post("", response_model=RecognitionOut)
+async def create_guest_food_detection(
+    image: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    """Mendeteksi makanan untuk guest tanpa token dan tanpa menyimpan hasil ke DB.
+
+    Catatan: Rate limit per IP di middleware bersifat soft limit untuk
+    pengendalian pemakaian/biaya API, bukan kontrol keamanan.
+    """
+
+    metadata = validate_image_upload(image)
+    image_bytes = await read_image_upload(image)
+    recognition, _, _ = await service.analyze_image(
+        image_bytes=image_bytes,
+        content_type=metadata.content_type,
+        db=db,
+    )
+    return recognition
+
 detections_router = APIRouter(prefix="/api/food-detections", tags=["Vision"])
 
 
