@@ -4,14 +4,19 @@ import { ChangeEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ApiError,
+  decrementLocalGuestQuota,
+  GUEST_QUOTA_LIMIT,
   getGuestScanQuota,
+  getLocalGuestQuotaRemaining,
   recognizeFood,
+  setLocalGuestQuotaRemaining,
   validateScanFile,
 } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { RecognitionResult } from "@/types/food";
 
 type Status = "idle" | "loading" | "done" | "error";
+type ErrorKind = "validation" | "quota" | "service" | "auth" | "general" | null;
 
 export default function ScanPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -28,13 +33,32 @@ export default function ScanPage() {
   const [status, setStatus] = useState<Status>("idle");
   const [result, setResult] = useState<RecognitionResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorKind, setErrorKind] = useState<ErrorKind>(null);
 
   useEffect(() => {
-    if (authLoading || user) return;
+    if (authLoading) return;
+
+    if (user) {
+      setQuota(null);
+      return;
+    }
+
+    const localRemaining = getLocalGuestQuotaRemaining();
+    setQuota({ limit: GUEST_QUOTA_LIMIT, remaining: localRemaining });
 
     getGuestScanQuota()
-      .then(setQuota)
-      .catch(() => setQuota(null));
+      .then((serverQuota) => {
+        const syncedRemaining = setLocalGuestQuotaRemaining(
+          Math.min(localRemaining, serverQuota.remaining)
+        );
+        setQuota({
+          limit: serverQuota.limit || GUEST_QUOTA_LIMIT,
+          remaining: syncedRemaining,
+        });
+      })
+      .catch(() => {
+        // Tetap gunakan counter localStorage jika endpoint quota tidak dipakai/gagal
+      });
   }, [authLoading, user]);
 
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
@@ -50,9 +74,9 @@ export default function ScanPage() {
       setPreviewUrl(null);
       setResult(null);
       setErrorMsg(validationError);
+      setErrorKind("validation");
       setStatus("error");
 
-      // Memungkinkan pengguna memilih ulang file yang sama.
       e.target.value = "";
       return;
     }
@@ -63,6 +87,7 @@ export default function ScanPage() {
     setPreviewUrl(URL.createObjectURL(file));
     setResult(null);
     setErrorMsg(null);
+    setErrorKind(null);
     setStatus("idle");
   }
 
@@ -70,12 +95,17 @@ export default function ScanPage() {
     if (!selectedFile) return;
 
     if (!user && quota && quota.remaining <= 0) {
+      setErrorKind("quota");
+      setErrorMsg(
+        `Kuota pindai gratis tamu (${quota.limit}x) sudah habis. Masuk atau daftar untuk melanjutkan.`
+      );
       setShowQuotaModal(true);
       return;
     }
 
     setStatus("loading");
     setErrorMsg(null);
+    setErrorKind(null);
 
     try {
       const res = await recognizeFood(selectedFile, token);
@@ -83,12 +113,16 @@ export default function ScanPage() {
       setResult(res);
       setStatus("done");
 
-      if (res.guestRemaining !== null) {
-        setQuota((q) =>
-          q
-            ? { ...q, remaining: res.guestRemaining as number }
-            : q
-        );
+      if (!user) {
+        const nextRemaining =
+          typeof res.guestRemaining === "number"
+            ? setLocalGuestQuotaRemaining(res.guestRemaining)
+            : decrementLocalGuestQuota();
+
+        setQuota((q) => ({
+          limit: q?.limit ?? GUEST_QUOTA_LIMIT,
+          remaining: nextRemaining,
+        }));
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
@@ -98,6 +132,10 @@ export default function ScanPage() {
             : { limit: 3, remaining: 0 }
         );
 
+        setErrorKind("quota");
+        setErrorMsg(
+          "Kuota pemindaian telah mencapai batas. Masuk atau daftar akun untuk memindai tanpa batas."
+        );
         setShowQuotaModal(true);
         setStatus("idle");
         return;
@@ -105,6 +143,7 @@ export default function ScanPage() {
 
       if (err instanceof ApiError && err.status === 401) {
         logout();
+        setErrorKind("auth");
         setErrorMsg(
           "Sesi login Anda sudah berakhir. Masuk lagi, atau pindai sebagai tamu."
         );
@@ -112,8 +151,21 @@ export default function ScanPage() {
         return;
       }
 
+      if (
+        (err instanceof ApiError && err.status >= 500) ||
+        err instanceof TypeError
+      ) {
+        setErrorKind("service");
+        setErrorMsg(
+          "Layanan pemindaian sedang mengalami gangguan atau tidak tersedia saat ini. Silakan coba beberapa saat lagi."
+        );
+        setStatus("error");
+        return;
+      }
+
+      setErrorKind("general");
       setErrorMsg(
-        err instanceof Error ? err.message : "Terjadi kesalahan"
+        err instanceof Error ? err.message : "Terjadi kesalahan saat memindai foto."
       );
       setStatus("error");
     }
@@ -126,6 +178,7 @@ export default function ScanPage() {
     setPreviewUrl(null);
     setResult(null);
     setErrorMsg(null);
+    setErrorKind(null);
     setStatus("idle");
 
     if (fileInputRef.current) {
@@ -146,6 +199,15 @@ export default function ScanPage() {
         <h1 className="mb-1 font-serif text-2xl font-bold text-stone-900">
           Pindai Makanan
         </h1>
+
+        {user && (
+          <Link
+            href="/riwayat"
+            className="mb-3 inline-block text-xs font-bold text-[#C1272D] underline"
+          >
+            Lihat riwayat pindai
+          </Link>
+        )}
 
         <div className="mb-3 text-sm text-stone-500">
           {!authLoading && !user && quota && (
@@ -233,9 +295,25 @@ export default function ScanPage() {
         )}
 
         {status === "error" && (
-          <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-600">
-            {errorMsg}
-          </p>
+          <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            <p className="font-semibold">
+              {errorKind === "service"
+                ? "Layanan pemindaian gagal"
+                : errorKind === "quota"
+                  ? "Kuota pemindaian habis"
+                  : "Terjadi kendala"}
+            </p>
+            <p className="mt-1 text-xs">{errorMsg}</p>
+            {selectedFile && errorKind === "service" && (
+              <button
+                type="button"
+                onClick={handleScan}
+                className="mt-3 rounded-lg bg-[#C1272D] px-3 py-1.5 text-xs font-bold text-white"
+              >
+                Coba Pindai Lagi
+              </button>
+            )}
+          </div>
         )}
 
         {status === "done" &&
@@ -274,71 +352,86 @@ export default function ScanPage() {
             </Link>
           )}
 
-        {status === "done" &&
-          result?.status === "UNCERTAIN" &&
-          result.candidates.length > 0 && (
-            <div className="mt-4">
-              <div className="mb-3 rounded-xl bg-amber-50 p-3">
-                <p className="text-sm font-semibold text-amber-800">
-                  Hasil pengenalan belum pasti
-                </p>
-
-                <p className="mt-1 text-xs text-amber-700">
-                  {result.message}
-                </p>
-              </div>
-
-              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-stone-500">
-                Kemungkinan makanan
+        {status === "done" && result?.status === "UNCERTAIN" && (
+          <div className="mt-4">
+            <div className="mb-3 rounded-xl bg-amber-50 p-3">
+              <p className="text-sm font-semibold text-amber-800">
+                Hasil pengenalan belum pasti
               </p>
 
-              <div className="space-y-2">
-                {result.candidates.map((c, index) => (
-                  <Link
-                    key={c.slug}
-                    href={`/resep/${c.slug}`}
-                    className="flex items-center justify-between rounded-xl border border-stone-200 bg-white px-4 py-3"
-                  >
-                    <div>
-                      <p className="text-sm font-semibold text-stone-800">
-                        {c.name}
-                      </p>
+              <p className="mt-1 text-xs text-amber-700">
+                {result.message ||
+                  "Pilih salah satu kemungkinan makanan di bawah ini untuk melihat resepnya."}
+              </p>
+            </div>
 
-                      {index === 0 && (
-                        <p className="mt-1 text-xs text-[#C1272D]">
-                          Prediksi utama AI
+            {result.candidates.length > 0 ? (
+              <>
+                <p className="mb-2 text-xs font-bold uppercase tracking-wide text-stone-500">
+                  Kemungkinan makanan
+                </p>
+
+                <div className="space-y-2">
+                  {result.candidates.map((c, index) => (
+                    <Link
+                      key={c.slug}
+                      href={`/resep/${c.slug}`}
+                      className="flex items-center justify-between rounded-xl border border-stone-200 bg-white px-4 py-3"
+                    >
+                      <div>
+                        <p className="text-sm font-semibold text-stone-800">
+                          {c.name}
                         </p>
-                      )}
-                    </div>
 
-                    <span className="text-xs font-semibold text-stone-500">
-                      {Math.round(c.confidence * 100)}%
-                    </span>
-                  </Link>
-                ))}
+                        {index === 0 && (
+                          <p className="mt-1 text-xs text-[#C1272D]">
+                            Prediksi utama AI
+                          </p>
+                        )}
+                      </div>
+
+                      <span className="text-xs font-semibold text-stone-500">
+                        {Math.round(c.confidence * 100)}%
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="rounded-xl bg-stone-100 p-4 text-center">
+                <p className="text-sm text-stone-600">
+                  Tidak ada daftar kandidat alternatif yang tersedia.
+                </p>
+                <Link
+                  href="/"
+                  className="mt-3 inline-block rounded-xl bg-[#C1272D] px-4 py-2 text-xs font-bold text-white"
+                >
+                  Cari manual lewat jelajah resep
+                </Link>
               </div>
-            </div>
-          )}
+            )}
+          </div>
+        )}
 
-        {status === "done" &&
-          result?.status === "NOT_RECOGNIZED" && (
-            <div className="mt-4 rounded-xl bg-stone-100 p-4 text-center">
-              <p className="font-semibold text-stone-800">
-                Makanan belum dikenali
-              </p>
+        {status === "done" && result?.status === "NOT_RECOGNIZED" && (
+          <div className="mt-4 rounded-xl bg-stone-100 p-4 text-center">
+            <p className="font-semibold text-stone-800">
+              Makanan belum dikenali
+            </p>
 
-              <p className="mt-2 text-sm text-stone-600">
-                {result.message}
-              </p>
+            <p className="mt-2 text-sm text-stone-600">
+              {result.message ||
+                "Foto belum dapat dikenali sebagai makanan dalam katalog."}
+            </p>
 
-              <Link
-                href="/"
-                className="mt-3 inline-block rounded-xl bg-[#C1272D] px-4 py-2.5 text-xs font-bold text-white"
-              >
-                Cari manual lewat jelajah resep
-              </Link>
-            </div>
-          )}
+            <Link
+              href="/"
+              className="mt-3 inline-block rounded-xl bg-[#C1272D] px-4 py-2.5 text-xs font-bold text-white"
+            >
+              Cari manual lewat jelajah resep
+            </Link>
+          </div>
+        )}
 
         {showQuotaModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-6">

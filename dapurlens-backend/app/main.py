@@ -16,6 +16,8 @@ from .modules.users.router import router as users_router
 from .modules.vision.router import detections_router
 from .modules.vision.router import router as vision_router
 from .modules.vision.router import guest_detections_router
+from .modules.admin.router import router as admin_router
+from .modules.creators.router import router as creators_router
 
 
 app = FastAPI(title="DapurLens API")
@@ -30,6 +32,8 @@ app.include_router(media_router)
 app.include_router(vision_router)
 app.include_router(detections_router)
 app.include_router(guest_detections_router)
+app.include_router(admin_router)
+app.include_router(creators_router)
 
 
 @app.get("/api/health")

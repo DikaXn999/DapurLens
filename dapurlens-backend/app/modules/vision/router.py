@@ -1,21 +1,32 @@
-
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Header,
+    HTTPException,
+    Query,
+    UploadFile,
+)
 from sqlalchemy.orm import Session
 
 from ...database import get_db
-from ...gateway.dependencies import get_optional_user
+from ...gateway.dependencies import get_current_user, get_optional_user
 from ...guest_quota import (
-    reserve_guest_scan,
     refund_guest_scan,
+    reserve_guest_scan,
     validate_guest_id,
 )
 from ...models import User
-from ..media.service import validate_image_upload, read_image_upload
+from ..media.service import read_image_upload, validate_image_upload
 from . import service
-from .schemas import RecognitionOut
-
+from ..schemas import (
+    FoodDetectionCreate,
+    FoodDetectionOut,
+    FoodDetectionSummaryOut,
+    RecognitionOut,
+)
 from ...gateway.dependencies import get_current_user, get_optional_user
 from .schemas import FoodDetectionCreate, FoodDetectionOut, RecognitionOut
 
@@ -55,14 +66,16 @@ async def create_food_detection(
     user: User = Depends(get_current_user),
 ):
     """Mendeteksi makanan dari foto yang sudah diunggah dan menyimpan riwayat."""
+from .schemas import (
+    FoodDetectionCreate,
+    FoodDetectionOut,
+    FoodDetectionSummaryOut,
+    RecognitionOut,
+)
 
-    return await service.run_food_detection(
-        image_id=payload.image_id,
-        user_id=user.id,
-        db=db,
-    )
 
 router = APIRouter(prefix="/api/vision", tags=["Vision"])
+detections_router = APIRouter(prefix="/api/food-detections", tags=["Vision"])
 
 
 @router.post("/recognize", response_model=RecognitionOut)
@@ -98,3 +111,50 @@ async def recognize(
 
     result.guestRemaining = guest_remaining
     return result
+
+
+@detections_router.post("", response_model=FoodDetectionOut, status_code=201)
+async def create_food_detection(
+    payload: FoodDetectionCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Mendeteksi makanan dari foto yang sudah diunggah dan menyimpan riwayat."""
+
+    return await service.run_food_detection(
+        image_id=payload.image_id,
+        user_id=user.id,
+        db=db,
+    )
+
+
+@detections_router.get("", response_model=list[FoodDetectionSummaryOut])
+def list_food_detections(
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Riwayat deteksi milik pengguna yang login, terbaru dulu."""
+
+    return service.list_detections(
+        user_id=user.id,
+        db=db,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@detections_router.get("/{detection_id}", response_model=FoodDetectionOut)
+def get_food_detection(
+    detection_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Detail satu riwayat deteksi, hanya untuk pemiliknya."""
+
+    return service.get_detection_for_owner(
+        detection_id=detection_id,
+        user_id=user.id,
+        db=db,
+    )
