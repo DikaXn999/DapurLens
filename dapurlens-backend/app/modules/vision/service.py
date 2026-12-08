@@ -1,3 +1,5 @@
+import os
+
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
@@ -17,6 +19,9 @@ from .schemas import (
     RecognitionOut,
 )
 
+MATCH_THRESHOLD = float(os.getenv("VISION_MATCH_THRESHOLD", "0.6"))
+UNCERTAIN_THRESHOLD = float(os.getenv("VISION_UNCERTAIN_THRESHOLD", "0.3"))
+MAX_CANDIDATES = 4
 
 MATCH_THRESHOLD = 0.6
 UNCERTAIN_THRESHOLD = 0.3
@@ -34,6 +39,13 @@ DETECTION_MESSAGES = {
     ),
 }
 
+if not (
+    0 <= UNCERTAIN_THRESHOLD < MATCH_THRESHOLD <= 1
+):
+    raise ValueError(
+        "VISION thresholds harus memenuhi "
+        "0 <= VISION_UNCERTAIN_THRESHOLD < VISION_MATCH_THRESHOLD <= 1"
+    )
 
 def save_detection_history(
     image_bytes: bytes,

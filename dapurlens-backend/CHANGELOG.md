@@ -28,6 +28,7 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Added `GET /api/food-detections/{detection_id}` to view one detection, restricted to its owner (#25).
 - Added unit tests for the detection history endpoints (#25).
 - Added scan history pages (`/riwayat` and `/riwayat/[id]`) in the frontend, with authenticated photo loading (#25).
+- Added unit tests for configurable Vision confidence thresholds and alternative candidate prompt requirements (#31).
 
 ### Changed
 - Recipe detail requests now increment the recipe `view_count` and return the updated `viewCount` field (#27).
@@ -50,6 +51,9 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Kept `POST /api/vision/recognize` unchanged for guest and logged-in users.
 - Moved the default recipe emoji in the import script to an escaped constant to prevent encoding corruption (#24).
 - Updated Gemini vision recognition to retry timeout and temporary API errors once before returning HTTP 502 (#17).
+- Made Vision confidence thresholds configurable through `VISION_MATCH_THRESHOLD` and `VISION_UNCERTAIN_THRESHOLD` environment variables, with defaults of 0.6 and 0.3 (#31).
+- Updated Gemini Vision prompt to request up to three alternative food candidates across all confidence levels (#31).
+- Updated uncertain recognition results to include the best match and up to three alternative candidates (#31).
 
 ### Fixed
 - Recipe detail page now shows a single Edit button, and Edit/Delete are visible only to the recipe owner and `ADMIN`; guests and other users no longer see them (#12).
