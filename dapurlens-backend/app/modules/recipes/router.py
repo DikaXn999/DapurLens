@@ -33,7 +33,7 @@ def create_food(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("PENGGUNA", "KREATOR", "ADMIN")),
 ):
-    return service.create_food(db, payload, owner_id=current_user.id)
+    return service.create_food(db, payload, user=current_user, owner_id=current_user.id)
 
 
 @router.patch("/{slug}", response_model=FoodOut)

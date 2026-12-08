@@ -5,7 +5,8 @@ from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-load_dotenv(Path(__file__).resolve().parent / ".env")
+ROOT_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT_DIR / ".env")
 
 # DATABASE_URL wajib disediakan melalui environment variable.
 # Tidak ada fallback agar aplikasi gagal secara eksplisit jika belum dikonfigurasi.
