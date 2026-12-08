@@ -38,6 +38,7 @@ def to_food_out(food: Food) -> FoodOut:
         ingredients=ingredients,
         steps=steps,
         ownerId=food.owner_id,
+        viewCount=getattr(food, "view_count", 0) or 0,
     )
 
 
@@ -78,7 +79,11 @@ def list_foods(db: Session, tag: str | None = None, q: str | None = None):
 
 
 def get_food(db: Session, slug: str) -> FoodOut:
-    return to_food_out(_get_food_or_404(db, slug))
+    food = _get_food_or_404(db, slug)
+    food.view_count = (getattr(food, "view_count", 0) or 0) + 1
+    db.commit()
+    db.refresh(food)
+    return to_food_out(food)
 
 
 def create_food(
