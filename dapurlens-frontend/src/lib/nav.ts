@@ -3,9 +3,12 @@ import { User } from "@/types/user";
 export type Role = "guest" | "pengguna" | "kreator" | "admin";
 
 // Belum login = guest. Kalau backend belum mengirim role, anggap pengguna.
-export function getRole(user: User | null): Role {
-  if (!user) return "guest";
-  return user.role ?? "pengguna";
+export function getRole(user?: { role?: string } | null): Role {
+  const normalized = user?.role?.toLowerCase();
+  if (normalized === "pengguna" || normalized === "kreator" || normalized === "admin") {
+    return normalized;
+  }
+  return "guest";
 }
 
 export type NavIcon = "home" | "search" | "history" | "user";
