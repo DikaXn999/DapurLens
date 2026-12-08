@@ -22,6 +22,7 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Added GitHub Actions workflow to automatically run the existing backend test suite on every Pull Request and push to `main` (#30).
 - Documented existing backend unit and integration test coverage for authentication, recipe ownership, and food recognition classification (#30).
 - Added GitHub Actions workflow to automatically run backend tests on every Pull Request and push to `main` (#30).
+- Added unit tests for configurable Vision confidence thresholds and alternative candidate prompt requirements (#31).
 
 ### Changed
 - Refactored authentication and authorization logic into the Gateway.
@@ -43,6 +44,9 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Kept `POST /api/vision/recognize` unchanged for guest and logged-in users.
 - Moved the default recipe emoji in the import script to an escaped constant to prevent encoding corruption (#24).
 - Updated Gemini vision recognition to retry timeout and temporary API errors once before returning HTTP 502 (#17).
+- Made Vision confidence thresholds configurable through `VISION_MATCH_THRESHOLD` and `VISION_UNCERTAIN_THRESHOLD` environment variables, with defaults of 0.6 and 0.3 (#31).
+- Updated Gemini Vision prompt to request up to three alternative food candidates across all confidence levels (#31).
+- Updated uncertain recognition results to include the best match and up to three alternative candidates (#31).
 
 ### Fixed
 - Recipe detail page now shows a single Edit button, and Edit/Delete are visible only to the recipe owner and `ADMIN`; guests and other users no longer see them (#12).

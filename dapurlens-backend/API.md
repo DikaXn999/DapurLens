@@ -571,9 +571,19 @@ Contoh respons `MATCHED`:
 
 Aturan status:
 
-- `MATCHED`: keyakinan >= 0.6. `candidates` berisi satu resep terbaik.
-- `UNCERTAIN`: keyakinan 0.3 sampai di bawah 0.6. `candidates` berisi maksimal 3 alternatif.
-- `NOT_RECOGNIZED`: keyakinan di bawah 0.3 atau tidak ada resep yang cocok. `best_recipe` bernilai `null` dan `candidates` kosong.
+- `MATCHED`: confidence >= nilai `VISION_MATCH_THRESHOLD`. Makanan berhasil dikenali.
+- `UNCERTAIN`: confidence >= nilai `VISION_UNCERTAIN_THRESHOLD` dan di bawah `VISION_MATCH_THRESHOLD`. `candidates` berisi maksimal 4 kandidat, yaitu satu hasil terbaik dan hingga tiga alternatif.
+- `NOT_RECOGNIZED`: confidence di bawah nilai `VISION_UNCERTAIN_THRESHOLD` atau tidak ada resep yang cocok. `best_recipe` bernilai `null` dan `candidates` kosong.
+
+**Konfigurasi confidence threshold:**
+
+| Environment Variable | Default | Description |
+|---|---:|---|
+| `VISION_MATCH_THRESHOLD` | `0.6` | Batas minimum confidence untuk status `MATCHED` |
+| `VISION_UNCERTAIN_THRESHOLD` | `0.3` | Batas minimum confidence untuk status `UNCERTAIN` |
+
+Kedua nilai dapat diubah melalui environment variable. Konfigurasi harus memenuhi:
+`0 <= VISION_UNCERTAIN_THRESHOLD < VISION_MATCH_THRESHOLD <= 1`.
 
 **Possible errors:**
 - `401 Unauthorized`: Pengguna belum login atau token tidak valid.
