@@ -4,8 +4,12 @@ import { ChangeEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ApiError,
+  decrementLocalGuestQuota,
+  GUEST_QUOTA_LIMIT,
   getGuestScanQuota,
+  getLocalGuestQuotaRemaining,
   recognizeFood,
+  setLocalGuestQuotaRemaining,
   validateScanFile,
 } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -32,11 +36,29 @@ export default function ScanPage() {
   const [errorKind, setErrorKind] = useState<ErrorKind>(null);
 
   useEffect(() => {
-    if (authLoading || user) return;
+    if (authLoading) return;
+
+    if (user) {
+      setQuota(null);
+      return;
+    }
+
+    const localRemaining = getLocalGuestQuotaRemaining();
+    setQuota({ limit: GUEST_QUOTA_LIMIT, remaining: localRemaining });
 
     getGuestScanQuota()
-      .then(setQuota)
-      .catch(() => setQuota(null));
+      .then((serverQuota) => {
+        const syncedRemaining = setLocalGuestQuotaRemaining(
+          Math.min(localRemaining, serverQuota.remaining)
+        );
+        setQuota({
+          limit: serverQuota.limit || GUEST_QUOTA_LIMIT,
+          remaining: syncedRemaining,
+        });
+      })
+      .catch(() => {
+        // Tetap gunakan counter localStorage jika endpoint quota tidak dipakai/gagal
+      });
   }, [authLoading, user]);
 
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
@@ -91,12 +113,16 @@ export default function ScanPage() {
       setResult(res);
       setStatus("done");
 
-      if (res.guestRemaining !== null) {
-        setQuota((q) =>
-          q
-            ? { ...q, remaining: res.guestRemaining as number }
-            : q
-        );
+      if (!user) {
+        const nextRemaining =
+          typeof res.guestRemaining === "number"
+            ? setLocalGuestQuotaRemaining(res.guestRemaining)
+            : decrementLocalGuestQuota();
+
+        setQuota((q) => ({
+          limit: q?.limit ?? GUEST_QUOTA_LIMIT,
+          remaining: nextRemaining,
+        }));
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
