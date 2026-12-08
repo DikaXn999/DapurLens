@@ -45,3 +45,4 @@ class FoodOut(BaseModel):
     ingredients: list[str]
     steps: list[str]
     ownerId: Optional[int] = None
+    viewCount: int = 0

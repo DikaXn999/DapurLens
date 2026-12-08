@@ -117,7 +117,25 @@ Operasi pengelolaan makanan memerlukan autentikasi dan role `KREATOR` atau `ADMI
 
 ### GET /api/foods
 
-Mengambil daftar makanan.
+Mengambil daftar resep makanan.
+
+**Query parameters:**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `tag` | string, optional | Filter resep berdasarkan tag. Nilai `all` berarti tanpa filter. |
+| `q` | string, optional | Mencari resep berdasarkan nama makanan atau daerah. Pencarian menggunakan pencocokan sebagian teks tanpa membedakan huruf besar dan kecil. |
+
+Kedua parameter dapat digunakan secara bersamaan. Jika keduanya diberikan, resep harus memenuhi filter tag dan kata kunci pencarian.
+
+**Examples:**
+
+```http
+GET /api/foods
+GET /api/foods?tag=daerah
+GET /api/foods?q=ayam
+GET /api/foods?tag=daerah&q=ayam
+```
 
 ### Food Endpoints
 
@@ -593,6 +611,33 @@ Kedua nilai dapat diubah melalui environment variable. Konfigurasi harus memenuh
 - `502 Bad Gateway`: Gagal memproses gambar, coba lagi.
 - `503 Service Unavailable`: Belum ada data resep di database untuk dicocokkan.
 
+### GET /api/food-detections
+
+Daftar riwayat deteksi milik pengguna yang login, terbaru dulu.
+
+**Authentication:** Bearer Token
+
+**Query parameters:**
+
+| Param | Type | Default | Description |
+|---|---|---|---|
+| `limit` | integer | 20 | Jumlah data (1 sampai 100) |
+| `offset` | integer | 0 | Jumlah data yang dilewati |
+
+**Response:** `200 OK`, array berisi `id`, `image_id`, `status`, `confidence`, `best_recipe_slug`, `best_recipe_name`, `created_at`.
+
+**Possible errors:** `401 Unauthorized`, `422 Unprocessable Entity`.
+
+### GET /api/food-detections/{detection_id}
+
+Detail satu riwayat deteksi. Hanya dapat diakses oleh pemiliknya.
+
+**Authentication:** Bearer Token
+
+**Response:** `200 OK`, format sama dengan respons `POST /api/food-detections` (`best_recipe`, `candidates`, `message`).
+
+**Possible errors:** `401 Unauthorized`, `404 Not Found` (tidak ada atau bukan milik pengguna).
+
 ## Guest Scan Quota
 
 ### GET /api/guest/scan-quota
@@ -683,3 +728,39 @@ Cakupan pengujian meliputi:
 Pengujian dijalankan menggunakan `pytest` dan diotomatisasi melalui GitHub Actions pada setiap Pull Request dan push ke branch `main`.
 
 Lihat [README.md](README.md) untuk instruksi menjalankan pengujian secara lokal.
+
+
+## Recipe View Count
+
+Setiap kali detail resep dibuka, nilai `view_count` bertambah satu.
+
+### GET /api/foods/{slug}
+
+Response resep mencakup field tambahan:
+
+| Field | Type | Description |
+|---|---|---|
+| `viewCount` | integer | Jumlah kunjungan detail resep |
+
+## Creator Statistics
+
+### GET /api/creators/me/stats
+
+Mengambil statistik resep milik kreator yang sedang login.
+
+**Authentication:** Bearer Token
+
+**Authorization:** Role `KREATOR` saja.
+
+**Response:** `200 OK`
+
+```json
+{
+  "total_recipes": 2,
+  "total_views": 35
+}
+```
+
+`total_recipes` adalah jumlah resep milik kreator. `total_views` adalah jumlah seluruh kunjungan pada resep miliknya.
+
+**Possible errors:** `401 Unauthorized`, `403 Forbidden`.

@@ -4,16 +4,17 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from ...models import (
-    Recipe,
-    Image,
-    FoodDetection,
     DetectionCandidate,
+    FoodDetection,
+    Image,
+    Recipe,
 )
 from ...vision import recognize_food
 from ..media.service import MediaService
 from ..recipes.service import to_food_out
 from .schemas import (
     FoodDetectionOut,
+    FoodDetectionSummaryOut,
     RecognitionCandidateOut,
     RecognitionOut,
 )
@@ -22,6 +23,18 @@ MATCH_THRESHOLD = float(os.getenv("VISION_MATCH_THRESHOLD", "0.6"))
 UNCERTAIN_THRESHOLD = float(os.getenv("VISION_UNCERTAIN_THRESHOLD", "0.3"))
 MAX_CANDIDATES = 4
 
+DETECTION_MESSAGES = {
+    "MATCHED": "Makanan berhasil dikenali!",
+    "UNCERTAIN": (
+        "Kami belum sepenuhnya yakin. "
+        "Apakah salah satu makanan ini yang kamu maksud?"
+    ),
+    "NOT_RECOGNIZED": (
+        "Makanan belum dapat dikenali. "
+        "Coba foto dari sudut lain atau cari resep secara manual."
+    ),
+}
+
 if not (
     0 <= UNCERTAIN_THRESHOLD < MATCH_THRESHOLD <= 1
 ):
@@ -29,6 +42,7 @@ if not (
         "VISION thresholds harus memenuhi "
         "0 <= VISION_UNCERTAIN_THRESHOLD < VISION_MATCH_THRESHOLD <= 1"
     )
+
 
 def save_detection_history(
     image_bytes: bytes,
@@ -174,7 +188,7 @@ async def analyze_image(
             matched=True,
             food=to_food_out(best_food),
             confidence=confidence,
-            message="Makanan berhasil dikenali!",
+            message=DETECTION_MESSAGES["MATCHED"],
         )
 
     elif confidence < UNCERTAIN_THRESHOLD or not best_food:
@@ -183,10 +197,7 @@ async def analyze_image(
             matched=False,
             confidence=confidence,
             candidates=[],
-            message=(
-                "Makanan belum dapat dikenali. "
-                "Coba foto dari sudut lain atau cari resep secara manual."
-            ),
+            message=DETECTION_MESSAGES["NOT_RECOGNIZED"],
         )
 
     else:
@@ -239,10 +250,7 @@ async def analyze_image(
             matched=False,
             confidence=confidence,
             candidates=candidates,
-            message=(
-                "Kami belum sepenuhnya yakin. "
-                "Apakah salah satu makanan ini yang kamu maksud?"
-            ),
+            message=DETECTION_MESSAGES["UNCERTAIN"],
         )
 
     return recognition, best_food, foods_by_slug
@@ -383,4 +391,118 @@ async def run_food_detection(
         best_recipe=best_recipe,
         candidates=candidates,
         message=recognition.message,
+        created_at=getattr(detection, "created_at", None),
+    )
+
+
+def list_detections(
+    user_id: int,
+    db: Session,
+    limit: int = 20,
+    offset: int = 0,
+) -> list[FoodDetectionSummaryOut]:
+    """Daftar riwayat deteksi milik pengguna, terbaru dulu."""
+
+    detections = (
+        db.query(FoodDetection)
+        .filter(FoodDetection.user_id == user_id)
+        .order_by(FoodDetection.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+
+    recipe_ids = {d.best_recipe_id for d in detections if d.best_recipe_id}
+    recipes = {}
+
+    if recipe_ids:
+        recipes = {
+            recipe.id: recipe
+            for recipe in db.query(Recipe)
+            .filter(Recipe.id.in_(recipe_ids))
+            .all()
+        }
+
+    items = []
+
+    for detection in detections:
+        recipe = (
+            recipes.get(detection.best_recipe_id)
+            if detection.status != "NOT_RECOGNIZED"
+            else None
+        )
+
+        items.append(
+            FoodDetectionSummaryOut(
+                id=detection.id,
+                image_id=detection.image_id,
+                status=detection.status,
+                confidence=float(detection.confidence_score or 0),
+                best_recipe_slug=recipe.slug if recipe else None,
+                best_recipe_name=recipe.name if recipe else None,
+                created_at=getattr(detection, "created_at", None),
+            )
+        )
+
+    return items
+
+
+def get_detection_for_owner(
+    detection_id: int,
+    user_id: int,
+    db: Session,
+) -> FoodDetectionOut:
+    """Detail satu riwayat deteksi, hanya untuk pemiliknya."""
+
+    detection = (
+        db.query(FoodDetection)
+        .filter(
+            FoodDetection.id == detection_id,
+            FoodDetection.user_id == user_id,
+        )
+        .first()
+    )
+
+    if detection is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Riwayat deteksi tidak ditemukan",
+        )
+
+    rows = (
+        db.query(DetectionCandidate, Recipe)
+        .join(Recipe, Recipe.id == DetectionCandidate.recipe_id)
+        .filter(DetectionCandidate.detection_id == detection.id)
+        .order_by(DetectionCandidate.confidence_score.desc())
+        .all()
+    )
+
+    candidates = [
+        RecognitionCandidateOut(
+            slug=recipe.slug,
+            name=recipe.name,
+            confidence=float(candidate.confidence_score or 0),
+        )
+        for candidate, recipe in rows
+    ]
+
+    best_recipe = None
+
+    if detection.best_recipe_id and detection.status != "NOT_RECOGNIZED":
+        best = (
+            db.query(Recipe)
+            .filter(Recipe.id == detection.best_recipe_id)
+            .first()
+        )
+        best_recipe = to_food_out(best) if best else None
+
+    return FoodDetectionOut(
+        id=detection.id,
+        image_id=detection.image_id,
+        status=detection.status,
+        confidence=float(detection.confidence_score or 0),
+        best_recipe=best_recipe,
+        candidates=candidates,
+        message=DETECTION_MESSAGES.get(detection.status, ""),
+        created_at=getattr(detection, "created_at", None),
     )
