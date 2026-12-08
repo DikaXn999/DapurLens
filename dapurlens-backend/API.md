@@ -117,7 +117,25 @@ Operasi pengelolaan makanan memerlukan autentikasi dan role `KREATOR` atau `ADMI
 
 ### GET /api/foods
 
-Mengambil daftar makanan.
+Mengambil daftar resep makanan.
+
+**Query parameters:**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `tag` | string, optional | Filter resep berdasarkan tag. Nilai `all` berarti tanpa filter. |
+| `q` | string, optional | Mencari resep berdasarkan nama makanan atau daerah. Pencarian menggunakan pencocokan sebagian teks tanpa membedakan huruf besar dan kecil. |
+
+Kedua parameter dapat digunakan secara bersamaan. Jika keduanya diberikan, resep harus memenuhi filter tag dan kata kunci pencarian.
+
+**Examples:**
+
+```http
+GET /api/foods
+GET /api/foods?tag=daerah
+GET /api/foods?q=ayam
+GET /api/foods?tag=daerah&q=ayam
+```
 
 ### Food Endpoints
 
