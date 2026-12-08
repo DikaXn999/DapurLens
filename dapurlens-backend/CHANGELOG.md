@@ -82,6 +82,7 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Added unit tests for supported image formats, unsupported formats, maximum file size, oversized files, and empty files (#18).
 - Verified existing backend test coverage for authentication, suspended accounts, recipe ownership, and Gemini-mocked food recognition classification thresholds (#30).
 - Verified the complete backend test suite with 88 passing tests.
+- Benchmarked `GET /api/foods` across 30 recipes: baseline 45.12 ms, search 12.01 ms, filter 41.55 ms, and combined search/filter 13.60 ms on average; all scenarios met the NFR-03 target of under 3 seconds (#32).
 
 ### Documentation
 - Documented recipe view count and creator statistics endpoints in API.md (#27).
@@ -90,3 +91,4 @@ Semua perubahan penting pada DapurLens Backend dicatat di sini.
 - Updated API documentation to describe the modular backend architecture.
 - Documented recipe ownership rules and the `owner_id` migration.
 - Updated API documentation with Gemini retry behavior, HTTP 429 quota errors, and recognition fallback handling (#17).
+- Updated `GET /api/foods` API documentation with search (`q`), tag filtering (`tag`), and combined query examples (#32).
