@@ -336,14 +336,26 @@ Hanya pemilik resep atau `ADMIN` yang dapat menghapus. Resep tanpa pemilik (data
 
 Tag yang didukung: `viral`, `daerah`, dan `western`.
 
+
 ## Media / Image Storage
 
 Foto disimpan melalui `StorageAdapter` dengan implementasi penyimpanan lokal.
 
-Format gambar yang didukung:
+**Format gambar yang didukung:**
+
 - JPEG (`image/jpeg`)
 - PNG (`image/png`)
 - WebP (`image/webp`)
+
+**Aturan validasi berkas:**
+
+| Validation | Rule |
+|---|---|
+| Format file | Hanya JPEG, PNG, dan WebP |
+| Ukuran maksimal | 5 MB (5 MiB / 5.242.880 bytes) |
+| File kosong | Tidak diperbolehkan |
+
+File dengan format yang tidak didukung, ukuran melebihi batas, atau file kosong akan ditolak dengan HTTP `400 Bad Request`.
 
 ### POST /api/images
 
@@ -356,6 +368,12 @@ Mengunggah foto untuk pengguna yang sudah login.
 | Field | Type | Description |
 |---|---|---|
 | `image` | file | Foto yang akan diunggah |
+
+**Validasi request:**
+
+- Format file harus JPEG, PNG, atau WebP.
+- Ukuran file maksimal 5 MB.
+- File tidak boleh kosong.
 
 **Response:** `201 Created`
 
@@ -370,6 +388,12 @@ Mengunggah foto untuk pengguna yang sudah login.
 
 `storage_key` tidak ditampilkan dalam response.
 
+**Possible errors:**
+
+- `400 Bad Request`: Format gambar tidak didukung, ukuran melebihi 5 MB, atau file kosong.
+- `401 Unauthorized`: Pengguna belum login atau token tidak valid.
+- `404 Not Found`: Foto tidak ditemukan atau bukan milik pengguna.
+
 ### GET /api/images/{image_id}
 
 Mengambil file foto berdasarkan ID.
@@ -383,6 +407,7 @@ Foto hanya dapat diakses oleh pengguna yang mengunggahnya.
 Mengembalikan data gambar sesuai MIME type aslinya.
 
 **Possible errors:**
+
 - `401 Unauthorized`: Pengguna belum login atau token tidak valid.
 - `404 Not Found`: Foto tidak ditemukan atau bukan milik pengguna.
 
@@ -401,6 +426,25 @@ Mengenali makanan berdasarkan gambar yang diunggah.
 | `image` | file | Gambar makanan yang akan dikenali |
 
 Endpoint dapat digunakan oleh pengguna yang login maupun guest.
+
+
+**Validasi berkas:**
+
+Endpoint ini menggunakan aturan validasi gambar yang sama dengan `/api/images`:
+
+- Format yang didukung: JPEG, PNG, dan WebP.
+- Ukuran maksimal: 5 MB (5 MiB / 5.242.880 bytes).
+- File kosong tidak diperbolehkan.
+
+Berkas yang tidak memenuhi ketentuan ditolak dengan HTTP `400 Bad Request`.
+
+**Possible errors:**
+
+- `400 Bad Request`: Format gambar tidak didukung, ukuran melebihi 5 MB, atau file kosong.
+- `401 Unauthorized`: Token yang dikirim tidak valid.
+- `429 Too Many Requests`: Kuota guest habis.
+- `502 Bad Gateway`: Gagal memproses gambar melalui layanan recognition.
+- `503 Service Unavailable`: Belum ada data resep untuk dicocokkan.
 
 **Guest authentication:**
 
@@ -449,8 +493,15 @@ Jika makanan tidak berhasil dikenali, `matched` bernilai `false` dan `candidates
 
 - `400 Bad Request`: File bukan gambar.
 - `401 Unauthorized`: Token yang dikirim tidak valid.
+- `429 Too Many Requests`: Kuota pemindaian AI sedang habis. Silakan coba lagi nanti.
 - `503 Service Unavailable`: Belum ada data resep untuk dicocokkan.
-- `502 Bad Gateway`: Gagal memproses gambar melalui layanan recognition.
+- `502 Bad Gateway`: Gagal memproses gambar setelah retry atau karena error lainnya.
+
+**Retry dan fallback recognition:**
+
+- Timeout dan error sementara (`408`, `500`, `502`, `503`, `504`) dicoba ulang maksimal satu kali dengan jeda satu detik.
+- Error `429` tidak dicoba ulang dan diteruskan sebagai HTTP `429`.
+- Respons kosong, terblokir, JSON tidak valid, atau JSON yang bukan object diperlakukan sebagai `NOT_RECOGNIZED`.
 
 Jika proses recognition gagal setelah kuota guest direservasi, kuota akan dikembalikan.
 
@@ -520,12 +571,23 @@ Contoh respons `MATCHED`:
 
 Aturan status:
 
-- `MATCHED`: keyakinan >= 0.6. `candidates` berisi satu resep terbaik.
-- `UNCERTAIN`: keyakinan 0.3 sampai di bawah 0.6. `candidates` berisi maksimal 3 alternatif.
-- `NOT_RECOGNIZED`: keyakinan di bawah 0.3 atau tidak ada resep yang cocok. `best_recipe` bernilai `null` dan `candidates` kosong.
+- `MATCHED`: confidence >= nilai `VISION_MATCH_THRESHOLD`. Makanan berhasil dikenali.
+- `UNCERTAIN`: confidence >= nilai `VISION_UNCERTAIN_THRESHOLD` dan di bawah `VISION_MATCH_THRESHOLD`. `candidates` berisi maksimal 4 kandidat, yaitu satu hasil terbaik dan hingga tiga alternatif.
+- `NOT_RECOGNIZED`: confidence di bawah nilai `VISION_UNCERTAIN_THRESHOLD` atau tidak ada resep yang cocok. `best_recipe` bernilai `null` dan `candidates` kosong.
+
+**Konfigurasi confidence threshold:**
+
+| Environment Variable | Default | Description |
+|---|---:|---|
+| `VISION_MATCH_THRESHOLD` | `0.6` | Batas minimum confidence untuk status `MATCHED` |
+| `VISION_UNCERTAIN_THRESHOLD` | `0.3` | Batas minimum confidence untuk status `UNCERTAIN` |
+
+Kedua nilai dapat diubah melalui environment variable. Konfigurasi harus memenuhi:
+`0 <= VISION_UNCERTAIN_THRESHOLD < VISION_MATCH_THRESHOLD <= 1`.
 
 **Possible errors:**
 - `401 Unauthorized`: Pengguna belum login atau token tidak valid.
+- `429 Too Many Requests`: Kuota pemindaian AI sedang habis. Silakan coba lagi nanti.
 - `404 Not Found`: Foto tidak ditemukan atau bukan milik pengguna.
 - `422 Unprocessable Entity`: `image_id` tidak ada atau bukan integer.
 - `502 Bad Gateway`: Gagal memproses gambar, coba lagi.
@@ -604,3 +666,20 @@ Default values:
 - `is_active`: `true`
 
 Password dan hashed password tidak pernah disertakan dalam response pengguna.
+
+
+## Testing Coverage
+
+Backend API memiliki unit dan integration tests untuk memvalidasi perilaku endpoint dan business logic.
+
+Cakupan pengujian meliputi:
+
+- **Authentication:** login, validasi token, role-based authorization, akun yang ditangguhkan, dan request tanpa token.
+- **Recipe Ownership:** pembatasan pembuatan, perubahan, dan penghapusan resep berdasarkan kepemilikan pengguna atau role `ADMIN`.
+- **Vision Classification:** klasifikasi status `MATCHED`, `UNCERTAIN`, dan `NOT_RECOGNIZED` berdasarkan confidence threshold yang telah didokumentasikan.
+- **Vision Mocking:** pengujian klasifikasi menggunakan mock Gemini agar tidak memerlukan pemanggilan API eksternal.
+- **API Integration:** validasi response dan HTTP status pada endpoint backend.
+
+Pengujian dijalankan menggunakan `pytest` dan diotomatisasi melalui GitHub Actions pada setiap Pull Request dan push ke branch `main`.
+
+Lihat [README.md](README.md) untuk instruksi menjalankan pengujian secara lokal.

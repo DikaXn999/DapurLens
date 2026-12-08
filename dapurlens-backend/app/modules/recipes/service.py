@@ -81,7 +81,16 @@ def get_food(db: Session, slug: str) -> FoodOut:
     return to_food_out(_get_food_or_404(db, slug))
 
 
-def create_food(db: Session, payload: FoodCreate, owner_id: int) -> FoodOut:
+def create_food(
+    db: Session,
+    payload: FoodCreate,
+    user: User | None = None,
+    owner_id: int | None = None,
+) -> FoodOut:
+    resolved_owner_id = user.id if user is not None else owner_id
+    if resolved_owner_id is None:
+        raise ValueError("owner_id atau user wajib diisi")
+
     base_slug = slugify(payload.name)
     slug = base_slug
     suffix = 2
@@ -99,7 +108,7 @@ def create_food(db: Session, payload: FoodCreate, owner_id: int) -> FoodOut:
         description=payload.description,
         gradient_from=payload.gradientFrom,
         gradient_to=payload.gradientTo,
-        owner_id=owner_id,
+        owner_id=resolved_owner_id,
     )
 
     food.ingredient_items = [
@@ -113,8 +122,15 @@ def create_food(db: Session, payload: FoodCreate, owner_id: int) -> FoodOut:
     ]
 
     db.add(food)
+
+    if user is not None and user.role == "PENGGUNA":
+        user.role = "KREATOR"
+        db.add(user)
+
     db.commit()
     db.refresh(food)
+    if user is not None:
+        db.refresh(user)
 
     return to_food_out(food)
 

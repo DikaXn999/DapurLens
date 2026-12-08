@@ -1,3 +1,5 @@
+import os
+
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
@@ -16,11 +18,17 @@ from .schemas import (
     RecognitionOut,
 )
 
+MATCH_THRESHOLD = float(os.getenv("VISION_MATCH_THRESHOLD", "0.6"))
+UNCERTAIN_THRESHOLD = float(os.getenv("VISION_UNCERTAIN_THRESHOLD", "0.3"))
+MAX_CANDIDATES = 4
 
-MATCH_THRESHOLD = 0.6
-UNCERTAIN_THRESHOLD = 0.3
-MAX_CANDIDATES = 3
-
+if not (
+    0 <= UNCERTAIN_THRESHOLD < MATCH_THRESHOLD <= 1
+):
+    raise ValueError(
+        "VISION thresholds harus memenuhi "
+        "0 <= VISION_UNCERTAIN_THRESHOLD < VISION_MATCH_THRESHOLD <= 1"
+    )
 
 def save_detection_history(
     image_bytes: bytes,
@@ -129,6 +137,18 @@ async def analyze_image(
             known_foods,
         )
     except Exception as exc:
+        error_code = getattr(exc, "code", None)
+
+        if error_code == 429:
+            print("[vision] Kuota Gemini habis (429).")
+            raise HTTPException(
+                status_code=429,
+                detail=(
+                    "Kuota pemindaian AI sedang habis. "
+                    "Silakan coba lagi nanti."
+                ),
+            ) from exc
+
         print(f"[vision] Gagal memanggil API recognition: {exc}")
         raise HTTPException(
             status_code=502,
