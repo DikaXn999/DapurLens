@@ -21,7 +21,7 @@ from ...guest_quota import (
 from ...models import User
 from ..media.service import read_image_upload, validate_image_upload
 from . import service
-from ..schemas import (
+from .schemas import (
     FoodDetectionCreate,
     FoodDetectionOut,
     FoodDetectionSummaryOut,
