@@ -1,6 +1,7 @@
 import { Food, FoodInput, RecognitionResult } from "@/types/food";
 import { DetectionDetail, DetectionSummary } from "@/types/detection";
 import { AuthResponse, User } from "@/types/user";
+import { HistoryItem } from "@/types/history";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -276,4 +277,39 @@ export async function getImageBlob(
   });
   if (!res.ok) throw await errorFrom(res, "Gagal mengambil foto");
   return res.blob();
+}
+
+// --- Riwayat pindai (khusus pengguna login) ---
+export async function getHistory(token: string): Promise<HistoryItem[]> {
+  const res = await fetch(`${API_URL}/api/food-detections`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!res.ok) throw await errorFrom(res, "Gagal mengambil riwayat");
+
+  const data = await res.json();
+  if (!Array.isArray(data)) return [];
+
+  return data.map((item: any) => ({
+    id: item.id,
+    image_id: item.image_id,
+    status: item.status,
+    confidence: item.confidence ?? 0,
+    createdAt: item.createdAt ?? item.created_at ?? new Date().toISOString(),
+    best_recipe_slug: item.best_recipe_slug ?? null,
+    best_recipe_name: item.best_recipe_name ?? null,
+    food:
+      item.food ??
+      (item.best_recipe_slug && item.status !== "NOT_RECOGNIZED"
+        ? {
+            slug: item.best_recipe_slug,
+            name: item.best_recipe_name ?? item.best_recipe_slug,
+            region: "",
+            emoji: "🍽️",
+            gradientFrom: "#f97316",
+            gradientTo: "#ef4444",
+          }
+        : null),
+    candidates: Array.isArray(item.candidates) ? item.candidates : [],
+  }));
 }
