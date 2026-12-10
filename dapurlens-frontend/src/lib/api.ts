@@ -146,19 +146,28 @@ export async function recognizeFood(
 }
 
 export async function getFoods(params: ListParams = {}): Promise<Food[]> {
-  const url = new URL("/api/foods", API_URL);
-  if (params.tag) url.searchParams.set("tag", params.tag);
-  if (params.q) url.searchParams.set("q", params.q);
-  const res = await fetch(url.toString(), { cache: "no-store" });
-  if (!res.ok) throw new Error(`Gagal mengambil data makanan (status ${res.status})`);
-  return res.json();
+  try {
+    const url = new URL("/api/foods", API_URL);
+    if (params.tag) url.searchParams.set("tag", params.tag);
+    if (params.q) url.searchParams.set("q", params.q);
+    const res = await fetch(url.toString(), { cache: "no-store" });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  } catch {
+    // Backend sedang tidak online / tidak terjangkau -> kembalikan list kosong agar halaman tidak crash
+    return [];
+  }
 }
 
 export async function getFoodBySlug(slug: string): Promise<Food | null> {
-  const res = await fetch(`${API_URL}/api/foods/${slug}`, { cache: "no-store" });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`Gagal mengambil detail makanan (status ${res.status})`);
-  return res.json();
+  try {
+    const res = await fetch(`${API_URL}/api/foods/${slug}`, { cache: "no-store" });
+    if (res.status === 404 || !res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
 }
 
 // Fungsi-fungsi di bawah ini dipanggil dari CLIENT COMPONENT (browser),
