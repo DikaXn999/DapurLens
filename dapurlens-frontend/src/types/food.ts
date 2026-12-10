@@ -12,6 +12,7 @@ export interface Food {
   ingredients: string[];
   steps: string[];
   ownerId: number | null;
+  view_count?: number;
 }
 
 // Data yang dikirim form saat membuat/mengubah resep. Slug dibuat backend,
